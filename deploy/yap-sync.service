@@ -1,0 +1,8 @@
+[Unit]
+Description=Yet Another Portfolio sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/yet-another-portfolio
+ExecStart=%h/yet-another-portfolio/.venv/bin/python -m yap.core.cli sync

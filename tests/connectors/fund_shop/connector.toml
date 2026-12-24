@@ -1,0 +1,16 @@
+label = "Fund Shop"
+order = 4
+
+[download]
+site = "Fund Shop online"
+files = 2
+budget_usd = "2.00"
+login = "each_time"
+
+[import]
+priority = 10
+source = "fund_shop_statement"
+asset_classes = ["mutual_fund"]
+
+[prices]
+isin_classes = ["fund"]

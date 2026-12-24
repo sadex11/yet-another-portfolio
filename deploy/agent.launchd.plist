@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS LaunchAgent for `cli agent`, the browser half of downloads.
+     Replace REPO, ADDRESS and USER, copy to ~/Library/LaunchAgents/ and load it
+     with: launchctl bootstrap gui/$(id -u) <file>.
+     The token is read from a file only you can read, never written here. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.yap.agent</string>
+    <key>WorkingDirectory</key>
+    <string>REPO</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>YAP_AGENT_TOKEN="$(cat "$HOME/.config/yap/agent.token")" exec REPO/.venv/bin/python -m yap.core.cli agent --host ADDRESS</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>

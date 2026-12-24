@@ -1,0 +1,9 @@
+# Columns no other stand-in file has, so detection never picks this one by chance.
+[columns]
+date = "Booked"
+amount = "Cash"
+symbol = "Ticker"
+
+[defaults]
+asset_class = "etf"
+type = "BUY"

@@ -1,0 +1,11 @@
+label = "Pension Fund"
+order = 5
+
+[download]
+site = "Pension Fund online"
+output = "values"
+budget_usd = "1.50"
+login = "each_time"
+
+[portfolio]
+fund_kinds = ["pension"]

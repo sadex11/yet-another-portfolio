@@ -1,0 +1,5 @@
+label = "Bond Shop"
+order = 30
+
+[config]
+required = ["user", "password"]

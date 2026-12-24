@@ -1,0 +1,6 @@
+label = "Interactive Brokers"
+order = 10
+
+[config]
+section = "ib"
+required = ["token", "query_id"]

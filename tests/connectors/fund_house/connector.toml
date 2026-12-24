@@ -1,0 +1,8 @@
+label = "Fund House"
+order = 40
+
+[config]
+required = ["user", "password"]
+
+[portfolio]
+fund_kinds = ["fund_house"]

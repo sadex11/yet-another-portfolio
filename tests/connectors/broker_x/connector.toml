@@ -1,0 +1,10 @@
+label = "Broker X"
+order = 1
+
+[download]
+site = "Broker X online"
+
+[import]
+priority = 40
+source = "broker_x"
+asset_classes = ["etf", "stock"]

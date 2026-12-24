@@ -1,0 +1,116 @@
+# Yet Another Portfolio
+
+One place for your investments: ETFs, stocks, crypto, bonds, funds and P2P loans
+in a local SQLite database, with a Streamlit app on top. Nothing is sent
+anywhere; you run it on your own machine.
+
+Two providers work out of the box, **Interactive Brokers** (Flex Web Service) and
+**Coinmate** (API). Everything else is a *connector*: a folder you add yourself,
+outside this repository, so what you use and how you log in stays private.
+
+## Quick start
+
+Needs Python 3.12 or newer.
+
+```bash
+git clone https://github.com/sadex11/yet-another-portfolio.git
+cd yet-another-portfolio
+sh scripts/setup.sh      # installs into .venv and runs the setup wizard
+.venv/bin/streamlit run yap/app.py
+```
+
+By hand instead:
+
+```bash
+poetry install
+poetry run playwright install chromium    # only for browser downloads
+poetry run python -m yap.core.cli setup
+poetry run python -m yap.core.cli init-db
+poetry run streamlit run yap/app.py
+```
+
+The app has no login of its own. Keep it on `127.0.0.1` (the default of the
+unit in `deploy/`), or put it behind a VPN or an authenticating proxy.
+
+## Getting your data in
+
+| How | When to use it | What you write |
+| --- | --- | --- |
+| API sync | the provider has an API | built in for IBKR and Coinmate; otherwise a `sync.py` |
+| Upload a statement | you can export CSV or Excel | a `mapping.toml`, which `setup add` writes from an example file |
+| Scripted download | the site is stable to script | a Playwright `browser.py` |
+| AI browser download | the site changes or needs your own browser | a `browser.md` in plain words, run by Claude Code with Claude in Chrome |
+| Manual entry | anything else | nothing: use the forms in the app |
+
+Add your own provider:
+
+```bash
+python -m yap.core.cli setup add my_lender --kind file --sample ~/export.csv
+python -m yap.core.cli setup add my_broker --kind browser
+python -m yap.core.cli setup list
+```
+
+Share or move your connectors as a git repository (private, if you like):
+
+```bash
+python -m yap.core.cli setup add-repo git@github.com:you/my-connectors.git
+```
+
+A connector is code that runs with your logins. Only add repositories you trust;
+updates show their diff and wait for your yes. Details:
+[docs/connectors.md](docs/connectors.md).
+
+## The browser can be on another machine
+
+Downloads need a browser with your logins, which a home server does not have.
+Run the agent on the machine that does:
+
+```bash
+# on the machine with the browser
+YAP_AGENT_TOKEN=... python -m yap.core.cli agent --host <its VPN address>
+# on the server
+YAP_AGENT=http://<that address>:8765 YAP_AGENT_TOKEN=... streamlit run yap/app.py
+# or through any command that runs a shell line there, without the server holding the token
+YAP_AGENT="exec:ssh laptop" streamlit run yap/app.py
+```
+
+The link is plain HTTP, so use it only over an encrypted network or ssh. With
+`exec:`, start the agent on `127.0.0.1` and put its token in
+`~/.config/yap/agent.token` there.
+
+| Variable | Meaning |
+| --- | --- |
+| `YAP_CONFIG` | config file, default `~/.config/yap/config.toml` |
+| `YAP_DB` | database file, overrides the config |
+| `YAP_CONNECTORS` | extra connector folders |
+| `YAP_BROWSER` | `chrome` (default) or `brave`, for the AI downloads |
+| `YAP_BROWSER_CDP` | scripted downloads attach to this DevTools endpoint |
+| `YAP_AGENT`, `YAP_AGENT_TOKEN` | the browser agent, above |
+
+AI downloads have been used on macOS; other desktops are untested. Claude is given browser
+tools only, never a password, and the import happens only after you confirm it.
+
+## Everyday commands
+
+```bash
+python -m yap.core.cli sync            # brokers, FX rates, prices
+python -m yap.core.cli status
+python -m yap.core.cli import my_lender ~/export.csv
+python -m yap.core.cli config check    # never prints a credential
+```
+
+`deploy/` holds systemd units and a macOS LaunchAgent.
+
+## Layout
+
+```
+yap/core/     data, parsers, sync, metrics; no Streamlit
+yap/ui/       the Streamlit app
+connectors/   the built-in providers
+tests/        pytest; stand-in connectors, no network
+```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Not financial or tax advice. You are responsible for
+checking that automating a site is allowed by its terms.

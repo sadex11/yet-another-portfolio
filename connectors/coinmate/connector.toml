@@ -1,0 +1,5 @@
+label = "Coinmate"
+order = 20
+
+[config]
+required = ["client_id", "public_key", "private_key"]

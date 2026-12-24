@@ -1,0 +1,14 @@
+[columns]
+date = "Date"
+amount = "Turnover"
+type = "Payment Type"
+currency = "Currency"
+id = "Transaction ID:"
+
+[defaults]
+asset_class = "p2p"
+
+[types]
+"Investment" = "BUY"
+"Interest received" = "INTEREST"
+"Principal received" = "PRINCIPAL_REPAYMENT"

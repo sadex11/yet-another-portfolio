@@ -1,0 +1,16 @@
+# Your data and settings never belong in the repository.
+*.db
+*.db-wal
+*.db-shm
+*.db.bak-*
+/downloads/
+/config.toml
+*secrets.toml
+*.token
+
+.venv/
+__pycache__/
+.coverage
+.worktrees/
+.DS_Store
+.idea

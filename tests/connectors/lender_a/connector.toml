@@ -1,0 +1,8 @@
+label = "Lender A"
+order = 2
+
+[download]
+
+[import]
+priority = 20
+asset_classes = ["p2p"]

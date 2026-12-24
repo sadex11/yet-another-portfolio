@@ -1,0 +1,33 @@
+# Copy to ~/.config/yap/config.toml (or set YAP_CONFIG) and keep it private:
+# chmod 600. `python -m yap.core.cli setup` writes it for you.
+# A section you leave out is simply not configured; its sync is skipped.
+
+[db]
+# path = "~/.local/share/yap/yap.db"
+
+[sync]
+display_currencies = ["EUR", "USD"]
+# price_history_floor = 2015-01-01
+job_timeout_seconds = 600
+# log_dir = "~/.config/yap/logs"
+
+[connectors]
+# Extra connector folders; relative ones are next to this file.
+# paths = ["connectors"]
+
+[aliases]
+# Your provider's ticker = the ticker to price it under.
+# "WRLC" = "WRLD.DE"
+
+# Interactive Brokers: create a Flex Web Service token and a Flex Query.
+[ib]
+# token = ""
+# query_id = ""
+# symbol_map = {}     # like [aliases], for this provider only
+
+# Coinmate: Settings -> API keys, read-only is enough.
+[coinmate]
+# client_id = ""
+# public_key = ""
+# private_key = ""
+# pairs = ["BTC_CZK", "ETH_CZK"]

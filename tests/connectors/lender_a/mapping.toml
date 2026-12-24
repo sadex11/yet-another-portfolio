@@ -1,0 +1,9 @@
+[columns]
+date = "Date"
+amount = "Amount"
+type = "Type"
+currency = "Currency"
+id = "ID"
+
+[defaults]
+asset_class = "p2p"

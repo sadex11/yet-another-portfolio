@@ -1,0 +1,15 @@
+# systemd user unit for the web app. Copy to ~/.config/systemd/user/, adjust the
+# paths, then: systemctl --user enable --now yap
+[Unit]
+Description=Yet Another Portfolio
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/yet-another-portfolio
+# Loopback only. To reach it from elsewhere use a VPN or an authenticating proxy:
+# the app has no login of its own.
+ExecStart=%h/yet-another-portfolio/.venv/bin/streamlit run yap/app.py --server.address 127.0.0.1 --server.headless true
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
