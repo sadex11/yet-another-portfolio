@@ -8,6 +8,14 @@ Two providers work out of the box, **Interactive Brokers** (Flex Web Service) an
 **Coinmate** (API). Everything else is a *connector*: a folder you add yourself,
 outside this repository, so what you use and how you log in stays private.
 
+![Dashboard: portfolio value, profit and returns over time](docs/screenshots/dashboard.png)
+
+| Holdings | Import |
+| --- | --- |
+| ![Stock holdings with profit and weight](docs/screenshots/holdings.png) | ![Statement upload and manual entry](docs/screenshots/import.png) |
+
+*All figures in the screenshots are made up.*
+
 ## Quick start
 
 Needs Python 3.12 or newer.
