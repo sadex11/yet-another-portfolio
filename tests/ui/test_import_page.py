@@ -89,3 +89,15 @@ def test_import_page_renders(fake_api: FakeReadApi) -> None:
         "Mutual Funds",
         "P2P",
     ]
+
+
+def test_missing_fx_is_shown_not_crashes_on_import(fake_api: FakeReadApi) -> None:
+    from yap.core.metrics.fx_matrix import MissingFx
+
+    fake_api.raise_missing_fx = MissingFx([("GBP", "2026-09-01")])
+    at = AppTest.from_function(
+        _page_app, kwargs={"api": fake_api}, default_timeout=60
+    ).run()
+
+    assert not at.exception
+    assert len(at.get("file_uploader")) == 1

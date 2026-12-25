@@ -12,7 +12,22 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 import pandas as pd
 
+from yap.core.config import load_config
+
 DISPLAY_CURRENCIES: tuple[str, str, str] = ("CZK", "EUR", "USD")
+
+
+def display_currencies() -> tuple[str, ...]:
+    """``[sync] display_currencies`` of the config; the first one is preselected."""
+    configured = load_config().sync.display_currencies
+    codes = dict.fromkeys(code.strip().upper() for code in configured)
+    codes.pop("", None)
+    return tuple(codes) or DISPLAY_CURRENCIES
+
+
+def entry_currencies() -> tuple[str, ...]:
+    """What a form offers: a trade's currency need not be one you display in."""
+    return tuple(dict.fromkeys((*display_currencies(), *DISPLAY_CURRENCIES)))
 
 
 class Delta(Protocol):

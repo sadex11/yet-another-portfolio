@@ -18,7 +18,7 @@ import streamlit as st
 
 from yap.core import connectors
 from yap.ui import state
-from yap.ui.api import DISPLAY_CURRENCIES
+from yap.ui.api import entry_currencies
 
 if TYPE_CHECKING:
     from yap.ui.classes import AssetClassConfig, PageContext
@@ -62,7 +62,7 @@ def trade_form(ctx: "PageContext") -> None:
             "Price per unit", min_value=0.0, step=1.0, key=f"{ctx.cfg.key}_trade_price"
         )
         currency = st.selectbox(
-            "Currency", list(DISPLAY_CURRENCIES), key=f"{ctx.cfg.key}_trade_ccy"
+            "Currency", list(entry_currencies()), key=f"{ctx.cfg.key}_trade_ccy"
         )
         fee = st.number_input(
             "Fee", min_value=0.0, step=1.0, key=f"{ctx.cfg.key}_trade_fee"
@@ -126,7 +126,7 @@ def income_form(ctx: PageContext, *, tx_type: str, label: str) -> None:
             "Amount", min_value=0.0, step=1.0, key=f"{ctx.cfg.key}_{kind}_amount"
         )
         currency = st.selectbox(
-            "Currency", list(DISPLAY_CURRENCIES), key=f"{ctx.cfg.key}_{kind}_ccy"
+            "Currency", list(entry_currencies()), key=f"{ctx.cfg.key}_{kind}_ccy"
         )
         submitted = st.form_submit_button(f"Add {label.lower()}")
 
@@ -160,7 +160,7 @@ def bond_form(ctx: PageContext) -> None:
             "Interest rate %", min_value=0.0, step=0.1, key="bond_rate"
         )
         due = st.date_input("Due date", value=ctx.today, key="bond_due")
-        currency = st.selectbox("Currency", list(DISPLAY_CURRENCIES), key="bond_ccy")
+        currency = st.selectbox("Currency", list(entry_currencies()), key="bond_ccy")
         submitted = st.form_submit_button("Add bond")
 
     if submitted:
@@ -212,7 +212,7 @@ def snapshot_form(ctx: PageContext) -> None:
             "Amount", min_value=0.0, step=100.0, key="fund_contribution_amount"
         )
         currency = st.selectbox(
-            "Currency", list(DISPLAY_CURRENCIES), key="fund_contribution_ccy"
+            "Currency", list(entry_currencies()), key="fund_contribution_ccy"
         )
         submitted = st.form_submit_button("Add contribution")
 
@@ -246,7 +246,7 @@ def snapshot_form(ctx: PageContext) -> None:
             "Value", min_value=0.0, step=100.0, key="fund_value_amount"
         )
         currency = st.selectbox(
-            "Currency", list(DISPLAY_CURRENCIES), key="fund_value_ccy"
+            "Currency", list(entry_currencies()), key="fund_value_ccy"
         )
         submitted = st.form_submit_button("Add value")
 
@@ -299,7 +299,7 @@ def p2p_form(ctx: PageContext) -> None:
         amount = st.number_input(
             "Amount (signed: negative = cash out)", step=1.0, key="p2p_amount"
         )
-        currency = st.selectbox("Currency", list(DISPLAY_CURRENCIES), key="p2p_ccy")
+        currency = st.selectbox("Currency", list(entry_currencies()), key="p2p_ccy")
         loan_id = st.text_input("Loan id", key="p2p_loan")
         country = st.text_input("Country", key="p2p_country")
         loan_status = st.text_input("Loan status", key="p2p_status")

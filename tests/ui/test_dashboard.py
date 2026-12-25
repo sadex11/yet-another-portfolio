@@ -136,3 +136,13 @@ def test_dashboard_renders_empty(empty_api: FakeReadApi) -> None:
         "CZK 0.00",
     ]
     assert at.info[0].value == "No holdings yet. Import a statement or add a record."
+
+
+def test_missing_fx_is_shown_not_crashes_on_the_dashboard(fake_api: FakeReadApi) -> None:
+    from yap.core.metrics.fx_matrix import MissingFx
+
+    fake_api.raise_missing_fx = MissingFx([("GBP", "2026-09-01")])
+    at = run(fake_api)
+
+    assert not at.exception
+    assert any("GBP" in el.value for el in at.error)

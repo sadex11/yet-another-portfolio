@@ -13,7 +13,7 @@ from streamlit.navigation.page import StreamlitPage
 
 from yap.ui import api as api_module
 from yap.ui import downloads, state, sync_status, theme
-from yap.ui.api import DISPLAY_CURRENCIES, ReadApi
+from yap.ui.api import ReadApi
 from yap.ui.classes import CONFIGS
 from yap.ui.dashboard import render_dashboard
 from yap.ui.import_page import render_import_page
@@ -49,9 +49,10 @@ def build_pages(api: ReadApi) -> dict[str, StreamlitPage]:
 
 def render_sidebar(api: ReadApi) -> None:
     with st.sidebar:
-        if state.CCY_KEY not in st.session_state:
-            st.session_state[state.CCY_KEY] = DISPLAY_CURRENCIES[0]
-        st.selectbox("Display currency", list(DISPLAY_CURRENCIES), key=state.CCY_KEY)
+        currencies = api_module.display_currencies()
+        if st.session_state.get(state.CCY_KEY) not in currencies:
+            st.session_state[state.CCY_KEY] = currencies[0]
+        st.selectbox("Display currency", list(currencies), key=state.CCY_KEY)
         sync_status.badge(api)
         sync_status.sync_button(api)
         sync_status.poll_sync(api)

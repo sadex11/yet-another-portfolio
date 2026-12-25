@@ -6,6 +6,7 @@
 # path = "~/.local/share/yap/yap.db"
 
 [sync]
+# What the app can show totals in; the first one is preselected.
 display_currencies = ["EUR", "USD"]
 # price_history_floor = 2015-01-01
 job_timeout_seconds = 600

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import inspect
+from pathlib import Path
+
+import pytest
 
 from yap.ui import api
 
@@ -62,3 +65,23 @@ def test_write_keywords_use_the_core_names() -> None:
 
 def test_default_api_is_callable() -> None:
     assert callable(api.default_api)
+
+
+def test_display_currencies_come_from_the_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text('[sync]\ndisplay_currencies = ["eur", "GBP", "EUR"]\n')
+    config.chmod(0o600)
+    monkeypatch.setenv("YAP_CONFIG", str(config))
+
+    assert api.display_currencies() == ("EUR", "GBP")
+    assert api.entry_currencies() == ("EUR", "GBP", "CZK", "USD")
+
+
+def test_display_currencies_default_without_a_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("YAP_CONFIG", str(tmp_path / "none.toml"))
+
+    assert api.display_currencies() == api.DISPLAY_CURRENCIES

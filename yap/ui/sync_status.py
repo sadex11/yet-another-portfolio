@@ -13,6 +13,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+from yap.core.metrics.fx_matrix import MissingFx
 from yap.ui import state
 from yap.ui.api import ReadApi
 
@@ -56,6 +57,17 @@ def status(runs: pd.DataFrame, *, now: datetime, stale: bool) -> tuple[str, str]
     last = stamps.max().to_pydatetime()
     text = f"Synced {_ago((now - last).total_seconds())}"
     return ("orange", text) if stale else ("green", text)
+
+
+def missing_fx(error: MissingFx) -> None:
+    """Say which rates are missing; the sidebar's sync fetches them."""
+    detail = ", ".join(
+        f"{currency} (missing from {day})" for currency, day in error.missing
+    )
+    st.error(
+        f"Cannot display data: missing exchange rate for {detail}. "
+        "Press Sync now to fetch it, or pick another display currency."
+    )
 
 
 def badge(api: ReadApi, *, now: datetime | None = None) -> None:

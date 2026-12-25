@@ -94,13 +94,7 @@ def render_asset_page(
             kind=cfg.kind,
         )
     except MissingFx as e:
-        missing_detail = ", ".join(
-            f"{currency} (missing from {day})" for currency, day in e.missing
-        )
-        st.error(
-            f"Cannot display data: missing exchange rate for {missing_detail}. "
-            "Prices will update when rates are available."
-        )
+        sync_status.missing_fx(e)
         (add_tab,) = st.tabs(["Add / Import"])
         with add_tab:
             ctx = PageContext(

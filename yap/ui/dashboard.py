@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from yap.core.metrics.fx_matrix import MissingFx
 from yap.core.metrics.intervals import Interval
 from yap.core.metrics.returns import monthly_returns
 from yap.ui import intervals, state, sync_status, theme
@@ -144,14 +145,18 @@ def render_dashboard(api: ReadApi, *, today: date | None = None) -> None:
     sync_status.stale_warning(api, today=as_of)
     interval = intervals.interval_control()
 
-    positions = state.positions(api, as_of=as_of, ccy=ccy)
-    series = state.value_series(api, ccy=ccy, to=as_of)
-    delta = (
-        api.interval_delta(series, interval=interval, as_of=as_of)
-        if not series.empty
-        else None
-    )
-    portfolio_returns = state.returns(api, interval=interval, as_of=as_of, ccy=ccy)
+    try:
+        positions = state.positions(api, as_of=as_of, ccy=ccy)
+        series = state.value_series(api, ccy=ccy, to=as_of)
+        delta = (
+            api.interval_delta(series, interval=interval, as_of=as_of)
+            if not series.empty
+            else None
+        )
+        portfolio_returns = state.returns(api, interval=interval, as_of=as_of, ccy=ccy)
+    except MissingFx as e:
+        sync_status.missing_fx(e)
+        return
     value = float(positions["value"].sum()) if not positions.empty else 0.0
     invested = float(positions["net_invested"].sum()) if not positions.empty else 0.0
     income = float(positions["income"].sum()) if not positions.empty else 0.0

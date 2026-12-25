@@ -6,9 +6,11 @@ import hashlib
 from collections.abc import Sequence
 from datetime import date
 
+import pandas as pd
 import streamlit as st
 
 from yap.core import connectors
+from yap.core.metrics.fx_matrix import MissingFx
 from yap.ui import state
 from yap.ui.api import ImportPreview, ImportReport, ReadApi
 from yap.ui.classes import CONFIGS, PageContext
@@ -153,9 +155,18 @@ def render_import_page(api: ReadApi, *, today: date | None = None) -> None:
     interval = current_interval()
     for tab, cfg in zip(st.tabs([cfg.label for cfg in CONFIGS]), CONFIGS, strict=True):
         with tab:
-            positions = state.positions(
-                api, as_of=as_of, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
-            )
+            try:
+                positions = state.positions(
+                    api,
+                    as_of=as_of,
+                    ccy=ccy,
+                    asset_class=cfg.asset_class,
+                    kind=cfg.kind,
+                )
+            except MissingFx:
+                # Entering records must work before the first rate sync; the
+                # forms only lose their list of existing holdings.
+                positions = pd.DataFrame()
             ctx = PageContext(
                 cfg=cfg,
                 api=api,

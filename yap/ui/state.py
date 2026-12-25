@@ -39,14 +39,14 @@ from yap.core.metrics.returns import (
     xirr_trend as _xirr_trend_core,
 )
 from yap.core.read_api import Returns as CoreReturns
-from yap.ui.api import ReadApi
+from yap.ui.api import ReadApi, display_currencies
 
 CCY_KEY = "display_ccy"
 PAGES_KEY = "yap_pages"
 
 
 def display_ccy() -> str:
-    value = st.session_state.get(CCY_KEY, "CZK")
+    value = st.session_state.get(CCY_KEY) or display_currencies()[0]
     return str(value)
 
 
