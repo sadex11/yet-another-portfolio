@@ -57,7 +57,20 @@ def template() -> go.layout.Template:
             "hoverlabel": {"bgcolor": SURFACE, "bordercolor": GRID},
             "margin": {"l": 48, "r": 24, "t": 48, "b": 40},
             "legend": {"orientation": "h", "y": -0.18, "x": 0},
-            "xaxis": {"gridcolor": GRID, "zerolinecolor": GRID, "linecolor": GRID},
+            "xaxis": {
+                "gridcolor": GRID,
+                "zerolinecolor": GRID,
+                "linecolor": GRID,
+                # Plotly's default buttons are light, unreadable on this theme;
+                # on the right they also stay clear of the chart title.
+                "rangeselector": {
+                    "bgcolor": SURFACE,
+                    "activecolor": GRID,
+                    "font": {"color": TEXT},
+                    "x": 1,
+                    "xanchor": "right",
+                },
+            },
             "yaxis": {"gridcolor": GRID, "zerolinecolor": GRID, "linecolor": GRID},
         }
     )

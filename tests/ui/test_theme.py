@@ -39,6 +39,12 @@ def test_install_registers_the_template_once() -> None:
     assert registered.layout.paper_bgcolor == "rgba(0,0,0,0)"
 
 
+def test_range_buttons_are_readable_on_the_dark_theme() -> None:
+    selector = theme.template().layout.xaxis.rangeselector
+    assert selector.bgcolor == theme.SURFACE
+    assert selector.font.color == theme.TEXT
+
+
 def test_positive_and_negative_are_distinct() -> None:
     assert theme.POS != theme.NEG
     assert theme.POS not in theme.PALETTE
