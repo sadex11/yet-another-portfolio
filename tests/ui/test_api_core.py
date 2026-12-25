@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import sqlite3
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -171,3 +172,23 @@ def test_a_failing_read_still_closes_the_connection(
     with pytest.raises(RuntimeError):
         CoreApi().positions(as_of=date(2026, 9, 10), display_ccy="CZK")
     assert closed == [True]
+
+
+def test_reads_the_database_the_config_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import closing
+
+    from yap.ui import api_core
+
+    database = tmp_path / "named.db"
+    config = tmp_path / "config.toml"
+    config.write_text(f'[db]\npath = "{database}"\n')
+    config.chmod(0o600)
+    monkeypatch.setenv("YAP_CONFIG", str(config))
+    monkeypatch.delenv("YAP_DB", raising=False)
+
+    with closing(api_core._open()) as conn:
+        opened = conn.execute("PRAGMA database_list").fetchone()["file"]
+
+    assert Path(opened) == database

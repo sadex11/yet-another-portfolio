@@ -20,7 +20,8 @@ from typing import Any, Literal, TypeVar
 import pandas as pd
 
 from yap.core import read_api
-from yap.core.db.connection import connect
+from yap.core.config import load_config
+from yap.core.db.connection import connect, db_path
 from yap.core.models import AssetClass, NewAsset, PriceSource, TxType
 from yap.ui import api as ui_api
 
@@ -44,11 +45,16 @@ class _Staleness:
     expected: date
 
 
+def _open() -> sqlite3.Connection:
+    """The database the command line uses too: ``$YAP_DB``, then ``[db] path``."""
+    return connect(db_path(load_config().db_path))
+
+
 class CoreApi:
     """Adapter implementing yap.ui.api.ReadApi."""
 
     def _call(self, function: Callable[..., T], *args: Any, **kwargs: Any) -> T:
-        conn: sqlite3.Connection = connect()
+        conn: sqlite3.Connection = _open()
         try:
             return function(conn, *args, **kwargs)
         finally:
@@ -172,7 +178,7 @@ class CoreApi:
         self, *, asset_id: int, display_ccy: str, from_: date | None = None, to: date
     ) -> pd.DataFrame:
         """core.read_api.price_series requires from_; default it here."""
-        conn = connect()
+        conn = _open()
         try:
             start = (
                 from_ or self._first_trade(conn, asset_id) or (to - timedelta(days=365))
