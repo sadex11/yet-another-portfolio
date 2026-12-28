@@ -1,8 +1,8 @@
 # Yet Another Portfolio
 
 One place for your investments: ETFs, stocks, crypto, bonds, funds and P2P loans
-in a local SQLite database, with a Streamlit app on top. Nothing is sent
-anywhere; you run it on your own machine.
+in a local SQLite database, with a Streamlit app on top. You run it on your
+own machine; portfolio data leaves it only if you [connect an AI client](#ask-an-ai-client-mcp).
 
 Two providers work out of the box, **Interactive Brokers** (Flex Web Service) and
 **Coinmate** (API). Everything else is a *connector*: a folder you add yourself,
@@ -62,6 +62,31 @@ python -m streamlit run yap/app.py --server.address <VPN address> \
 # behind a proxy on the same machine: allow the public name
 python -m streamlit run yap/app.py --server.allowedHosts <name>
 ```
+
+## Ask an AI client (MCP)
+
+The app also answers [MCP](https://modelcontextprotocol.io) at `/mcp`, on the
+same port. It is off until you make a token:
+
+```bash
+python -m yap.core.cli mcp token            # prints it once; run again to replace it
+python -m yap.core.cli mcp status
+python -m yap.core.cli mcp token --remove   # off again
+```
+
+Connect Claude Code:
+
+```bash
+claude mcp add --transport http yap http://127.0.0.1:8501/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+One tool so far, `get_data_status` (how current and complete the data is). The
+tools only read.
+
+**What a tool returns goes to whichever model your client uses.** The web login
+does not cover `/mcp`; the token does. It answers under the same names as the
+app, so the `--server.address` and `--server.allowedHosts` above apply to it too.
 
 ## Getting your data in
 
@@ -137,6 +162,7 @@ python -m yap.core.cli config check    # never prints a credential
 ```
 yap/core/     data, parsers, sync, metrics; no Streamlit
 yap/ui/       the Streamlit app
+yap/mcp_server/  the MCP endpoint
 connectors/   the built-in providers
 tests/        pytest; stand-in connectors, no network
 ```
