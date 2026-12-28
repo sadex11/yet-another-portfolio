@@ -12,9 +12,9 @@ from evals.mcp.grade import Case
 
 NOT_AVAILABLE = (
     r"(not (available|included|tracked|possible|provided|something)|"
-    r"does(n't| not) (include|provide|have|contain|track|expose|break)|"
+    r"does(n't| not) (include|provide|have|contain|track|expose|break|tag|classify|record|label)|"
     r"(can't|cannot|can not|unable to|no way to)|"
-    r"(don't|do not) have|no (sector|data|information|tool))"
+    r"(don't|do not) (have|include|provide|contain|track|tag|classify|record|label)|no (sector|data|information|tool))"
 )
 
 
