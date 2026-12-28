@@ -72,6 +72,7 @@ ALLOWED_TOOLS: tuple[str, ...] = tuple(
         "find",
         "read_page",
         "get_page_text",
+        "form_input",
     )
 )
 #: Browser tools that reach past the page on screen: scripts, local files.

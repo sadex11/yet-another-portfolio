@@ -51,8 +51,17 @@ Only a salted scrypt hash is stored, in `auth` next to the config file, so a
 forgotten secret is replaced, not recovered. Each browser tab logs in again
 after a reload. Until you set one there is no login.
 
-The app speaks plain HTTP. Even with a login, keep it on `127.0.0.1` (the
-default of the unit in `deploy/`), or put it behind a VPN or a TLS proxy.
+The app answers only on this machine, as `localhost` or `127.0.0.1`. It speaks
+plain HTTP, so to reach it from elsewhere set a login and use a VPN or a TLS
+proxy, then name the address it is reached at:
+
+```bash
+# over a VPN: bind the VPN address, and allow the name or address you type
+python -m streamlit run yap/app.py --server.address <VPN address> \
+    --server.allowedHosts <VPN address or name>
+# behind a proxy on the same machine: allow the public name
+python -m streamlit run yap/app.py --server.allowedHosts <name>
+```
 
 ## Getting your data in
 
