@@ -15,4 +15,4 @@ VIRTUAL_ENV="$PWD/.venv" PATH="$PWD/.venv/bin:$PATH" .venv/bin/poetry install --
 
 .venv/bin/python -m yap.core.cli setup
 .venv/bin/python -m yap.core.cli init-db
-echo "Start the app with: .venv/bin/streamlit run yap/app.py"
+echo "Start the app with: .venv/bin/python -m streamlit run yap/app.py"

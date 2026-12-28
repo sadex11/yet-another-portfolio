@@ -24,7 +24,7 @@ Needs Python 3.12 or newer.
 git clone https://github.com/sadex11/yet-another-portfolio.git
 cd yet-another-portfolio
 sh scripts/setup.sh      # installs into .venv and runs the setup wizard
-.venv/bin/streamlit run yap/app.py
+.venv/bin/python -m streamlit run yap/app.py
 ```
 
 By hand instead:
@@ -34,7 +34,7 @@ poetry install
 poetry run playwright install chromium    # only for browser downloads
 poetry run python -m yap.core.cli setup
 poetry run python -m yap.core.cli init-db
-poetry run streamlit run yap/app.py
+poetry run python -m streamlit run yap/app.py
 ```
 
 ### Login
@@ -91,9 +91,9 @@ Run the agent on the machine that does:
 # on the machine with the browser
 YAP_AGENT_TOKEN=... python -m yap.core.cli agent --host <its VPN address>
 # on the server
-YAP_AGENT=http://<that address>:8765 YAP_AGENT_TOKEN=... streamlit run yap/app.py
+YAP_AGENT=http://<that address>:8765 YAP_AGENT_TOKEN=... python -m streamlit run yap/app.py
 # or through any command that runs a shell line there, without the server holding the token
-YAP_AGENT="exec:ssh laptop" streamlit run yap/app.py
+YAP_AGENT="exec:ssh laptop" python -m streamlit run yap/app.py
 ```
 
 The link is plain HTTP, so use it only over an encrypted network or ssh. With

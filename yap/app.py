@@ -1,7 +1,6 @@
-"""Yet Another Portfolio v2 entry point: run with `poetry run streamlit run yap/app_v2.py`.
+"""Yet Another Portfolio entry point: `poetry run python -m streamlit run yap/app.py`.
 
-Renamed to app.py at cutover. The sidebar is built once here (currency, sync
-badge, sync button); every page body is a function in yap.ui.
+The sidebar is built once here (currency, sync badge, sync button); every page body is a function in yap.ui.
 """
 
 from __future__ import annotations

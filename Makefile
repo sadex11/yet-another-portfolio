@@ -4,7 +4,7 @@ setup:
 	sh scripts/setup.sh
 
 run:
-	$(VENV) streamlit run yap/app.py
+	$(VENV) python -m streamlit run yap/app.py
 
 sync:
 	$(VENV) python -m yap.core.cli sync
