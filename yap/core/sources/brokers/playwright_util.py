@@ -14,6 +14,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from yap.core.db.connection import private_dir
+
 if TYPE_CHECKING:  # pragma: no cover - types only, never imported at runtime
     from playwright.async_api import Page
 
@@ -132,7 +134,7 @@ async def dump_on_failure(
     """
     target = directory if directory is not None else DEBUG_DIR
     try:
-        target.mkdir(parents=True, exist_ok=True)
+        private_dir(target)
     except Exception as exc:  # noqa: BLE001 - report, never raise
         _log.warning("could not create %s (%s)", target, type(exc).__name__)
 

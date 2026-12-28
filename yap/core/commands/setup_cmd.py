@@ -178,7 +178,9 @@ def _wizard(args: argparse.Namespace) -> None:
         if item.required and confirm(f"Set the login for {item.label}?"):
             args.target = item.name
             _secret(args)
-    print("Done. Check with `cli config check`, start with `streamlit run yap/app.py`.")
+    print(
+        "Done. Check with `cli config check`, start with `python -m streamlit run yap/app.py`."
+    )
 
 
 def run(args: argparse.Namespace) -> int:

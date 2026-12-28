@@ -1,3 +1,17 @@
+[server]
+# This machine only, under these names only. To reach the app from elsewhere,
+# pass --server.address and --server.allowedHosts, and set a login first.
+address = "127.0.0.1"
+allowedHosts = ["localhost", "127.0.0.1"]
+# MB. Statements are small; the whole upload is held in memory.
+maxUploadSize = 20
+
+[client]
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
+
 [theme]
 base = "dark"
 

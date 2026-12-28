@@ -17,7 +17,7 @@ import pandas as pd
 import streamlit as st
 
 from yap.core import connectors
-from yap.ui import state
+from yap.ui import format as fmt, state
 from yap.ui.api import entry_currencies
 
 if TYPE_CHECKING:
@@ -104,7 +104,7 @@ def trade_form(ctx: "PageContext") -> None:
             asset_extra=kind_extra,
         )
     state.invalidate()
-    st.toast(f"Added {side} {identifier}")
+    st.toast(f"Added {side} {fmt.plain(identifier)}")
 
 
 def income_form(ctx: PageContext, *, tx_type: str, label: str) -> None:
@@ -145,7 +145,7 @@ def income_form(ctx: PageContext, *, tx_type: str, label: str) -> None:
         currency=str(currency),
     )
     state.invalidate()
-    st.toast(f"Added {label.lower()} for {asset}")
+    st.toast(f"Added {label.lower()} for {fmt.plain(asset)}")
 
 
 def bond_form(ctx: PageContext) -> None:
@@ -191,7 +191,7 @@ def bond_form(ctx: PageContext) -> None:
                 name=name,
             )
             state.invalidate()
-            st.toast(f"Added bond {name}")
+            st.toast(f"Added bond {fmt.plain(name)}")
 
     income_form(ctx, tx_type="INTEREST", label="Interest payment")
 
@@ -232,7 +232,7 @@ def snapshot_form(ctx: PageContext) -> None:
                 asset_extra=_new_asset_kind_extra(ctx.cfg),
             )
             state.invalidate()
-            st.toast(f"Added contribution to {fund}")
+            st.toast(f"Added contribution to {fmt.plain(fund)}")
 
     st.subheader("Add a value snapshot")
     if not choices:
@@ -265,7 +265,7 @@ def snapshot_form(ctx: PageContext) -> None:
         extra=_new_asset_kind_extra(ctx.cfg),
     )
     state.invalidate()
-    st.toast(f"Recorded value for {asset}")
+    st.toast(f"Recorded value for {fmt.plain(asset)}")
 
 
 def p2p_form(ctx: PageContext) -> None:
@@ -322,7 +322,7 @@ def p2p_form(ctx: PageContext) -> None:
         loan_status=loan_status or None,
     )
     state.invalidate()
-    st.toast(f"Added {raw_type} on {platform}")
+    st.toast(f"Added {raw_type} on {fmt.plain(platform)}")
 
 
 def stock_form(ctx: "PageContext") -> None:

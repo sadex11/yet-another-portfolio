@@ -147,15 +147,18 @@ class RemoteBrowser:
         )
         if not prefix:
             raise ValueError(f"{URL_ENV}={EXEC_SCHEME} names no command")
+        # The token goes to curl on stdin (printf is a shell builtin), so it
+        # never shows in the other machine's process list. The body is not secret.
         command = (
-            f"curl -sS -m {limit - 10} -X POST "
+            """printf 'header = "Authorization: Bearer %s"\\n' """
+            f'"$(cat {AGENT_TOKEN_FILE})" | '
+            f"curl -sS -K - -m {limit - 10} -X POST "
             f"http://127.0.0.1:{DEFAULT_PORT}/run "
-            f'-H "Authorization: Bearer $(cat {AGENT_TOKEN_FILE})" '
-            "-H 'Content-Type: application/json' --data-binary @-"
+            "-H 'Content-Type: application/json' "
+            f"--data-raw {shlex.quote(body.decode())}"
         )
         done = subprocess.run(
             [*prefix, command],
-            input=body,
             capture_output=True,
             timeout=limit + 30,
             check=False,
@@ -258,6 +261,9 @@ def make_handler(
     lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
+        #: Seconds a socket may stall, so idle connections do not pile up.
+        timeout = 120
+
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 

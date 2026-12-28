@@ -19,7 +19,7 @@ from typing import Any
 import streamlit as st
 
 from yap.core import connectors
-from yap.ui import state
+from yap.ui import format as fmt, state
 from yap.ui.api import ReadApi
 
 PROCS_KEY = "yap_download_procs"
@@ -127,7 +127,7 @@ def _source_block(
         procs[source] = _trigger(source)
         # Rerun so this button is drawn disabled at once, not on the next poll.
         st.rerun()
-    st.caption(caption(status, running=running))
+    st.caption(fmt.plain(caption(status, running=running)))
 
     latest = status.get("latest") or {}
     if running or latest.get("status") != "downloaded":
@@ -138,7 +138,8 @@ def _source_block(
         names = ", ".join(
             Path(path).name for path in files or [latest.get("file_path") or ""]
         )
-        st.caption(f"{names} · {latest.get('date_from')} – {latest.get('date_to')}")
+        dates = f"{latest.get('date_from')} – {latest.get('date_to')}"
+        st.caption(f"{fmt.plain(names)} · {dates}")
         st.write(
             f"{preview.get('parsed', 0)} parsed, {preview.get('new', 0)} new, "
             f"{preview.get('duplicates', 0)} already imported"
@@ -151,7 +152,7 @@ def _source_block(
         for item in preview.get("contributions_new") or []:
             st.caption(f"• contribution {item['month']}: {_czk(item['amount'])} CZK")
         for error in preview.get("errors") or []:
-            st.caption(f"• {error}")
+            st.caption(f"• {fmt.plain(error)}")
         if st.button(
             "Import", key=f"confirm_{source}", type="primary", width="stretch"
         ):

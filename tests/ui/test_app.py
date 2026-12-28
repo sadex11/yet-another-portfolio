@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from yap.ui import api as api_module
 from tests.ui.fakes import FakeReadApi
 
-APP = str(Path(__file__).resolve().parents[2] / "yap" / "app.py")
+APP = str(Path(__file__).resolve().parents[2] / "yap" / "main.py")
 
 
 @pytest.fixture

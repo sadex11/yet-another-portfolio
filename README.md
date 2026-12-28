@@ -24,7 +24,7 @@ Needs Python 3.12 or newer.
 git clone https://github.com/sadex11/yet-another-portfolio.git
 cd yet-another-portfolio
 sh scripts/setup.sh      # installs into .venv and runs the setup wizard
-.venv/bin/streamlit run yap/app.py
+.venv/bin/python -m streamlit run yap/app.py
 ```
 
 By hand instead:
@@ -34,11 +34,34 @@ poetry install
 poetry run playwright install chromium    # only for browser downloads
 poetry run python -m yap.core.cli setup
 poetry run python -m yap.core.cli init-db
-poetry run streamlit run yap/app.py
+poetry run python -m streamlit run yap/app.py
 ```
 
-The app has no login of its own. Keep it on `127.0.0.1` (the default of the
-unit in `deploy/`), or put it behind a VPN or an authenticating proxy.
+### Login
+
+The app asks for a password or token once you set one:
+
+```bash
+python -m yap.core.cli auth set              # prompts for a password
+python -m yap.core.cli auth set --generate   # or makes a token and prints it once
+python -m yap.core.cli auth remove
+```
+
+Only a salted scrypt hash is stored, in `auth` next to the config file, so a
+forgotten secret is replaced, not recovered. Each browser tab logs in again
+after a reload. Until you set one there is no login.
+
+The app answers only on this machine, as `localhost` or `127.0.0.1`. It speaks
+plain HTTP, so to reach it from elsewhere set a login and use a VPN or a TLS
+proxy, then name the address it is reached at:
+
+```bash
+# over a VPN: bind the VPN address, and allow the name or address you type
+python -m streamlit run yap/app.py --server.address <VPN address> \
+    --server.allowedHosts <VPN address or name>
+# behind a proxy on the same machine: allow the public name
+python -m streamlit run yap/app.py --server.allowedHosts <name>
+```
 
 ## Getting your data in
 
@@ -77,9 +100,9 @@ Run the agent on the machine that does:
 # on the machine with the browser
 YAP_AGENT_TOKEN=... python -m yap.core.cli agent --host <its VPN address>
 # on the server
-YAP_AGENT=http://<that address>:8765 YAP_AGENT_TOKEN=... streamlit run yap/app.py
+YAP_AGENT=http://<that address>:8765 YAP_AGENT_TOKEN=... python -m streamlit run yap/app.py
 # or through any command that runs a shell line there, without the server holding the token
-YAP_AGENT="exec:ssh laptop" streamlit run yap/app.py
+YAP_AGENT="exec:ssh laptop" python -m streamlit run yap/app.py
 ```
 
 The link is plain HTTP, so use it only over an encrypted network or ssh. With

@@ -43,6 +43,7 @@ from typing import Any
 
 from yap.core import connectors, imports
 from yap.core.db.backup import backup_database
+from yap.core.db.connection import make_private, private_dir
 from yap.core.downloads import remote, saving
 from yap.core.repositories import download_runs
 
@@ -60,7 +61,33 @@ MAX_ERRORS = 20
 
 #: What the model may do: drive the browser, nothing else. Saving and moving
 #: the file is :mod:`.saving`'s job, so the model needs no shell at all.
-ALLOWED_TOOLS: tuple[str, ...] = ("mcp__claude-in-chrome__*",)
+ALLOWED_TOOLS: tuple[str, ...] = tuple(
+    f"mcp__claude-in-chrome__{name}"
+    for name in (
+        "tabs_context_mcp",
+        "tabs_create_mcp",
+        "tabs_close_mcp",
+        "navigate",
+        "computer",
+        "find",
+        "read_page",
+        "get_page_text",
+        "form_input",
+    )
+)
+#: Browser tools that reach past the page on screen: scripts, local files.
+DENIED_TOOLS: tuple[str, ...] = tuple(
+    f"mcp__claude-in-chrome__{name}"
+    for name in (
+        "browser_batch",
+        "javascript_tool",
+        "file_upload",
+        "upload_image",
+        "gif_creator",
+        "read_console_messages",
+        "read_network_requests",
+    )
+)
 
 #: The model's final answer, enforced by ``--json-schema``.
 RESULT_SCHEMA: Mapping[str, Any] = {
@@ -191,8 +218,14 @@ def claude_argv(
         "--disable-slash-commands",
         "--permission-mode",
         "dontAsk",
+        # --allowedTools only grants; --tools is what takes Bash, Read and the
+        # other built-ins away. ToolSearch loads the browser tools.
+        "--tools",
+        "ToolSearch",
         "--allowedTools",
         *ALLOWED_TOOLS,
+        "--disallowedTools",
+        *DENIED_TOOLS,
         "--no-session-persistence",
         "--max-budget-usd",
         connectors.download_settings(source).budget_usd,
@@ -364,7 +397,9 @@ def _write_log(log_dir: Path | None, source: str, run_id: int, text: str) -> Non
         return
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
-        (log_dir / f"download-{source}-{run_id}.log").write_text(text)
+        path = log_dir / f"download-{source}-{run_id}.log"
+        make_private(path)
+        path.write_text(text)
     except OSError:
         pass
 
@@ -441,6 +476,7 @@ def run_download(
             check = saving.ensure_supported if reads_values else _check_save_possible
         if check is not None:
             check()
+        private_dir(downloads_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         # The script driver and a remote agent never see this command line.
         argv: list[str] = []

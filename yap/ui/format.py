@@ -75,6 +75,15 @@ def label_with_ticker(name: str | None, identifier: str) -> str:
     return f"{clean} ({identifier})"
 
 
+def plain(text: object) -> str:
+    """``text`` from a file or a provider, safe to show where Markdown is read.
+
+    Without ``[`` there is no link and no image, which would load from the
+    address the text names.
+    """
+    return str(text).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
 def native_ccy(tx: pd.DataFrame, fallback: str) -> str:
     """The one currency a transactions frame is denominated in, else `fallback`.
 

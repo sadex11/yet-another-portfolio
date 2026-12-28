@@ -6,9 +6,9 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=%h/yet-another-portfolio
-# Loopback only. To reach it from elsewhere use a VPN or an authenticating proxy:
-# the app has no login of its own.
-ExecStart=%h/yet-another-portfolio/.venv/bin/streamlit run yap/app.py --server.address 127.0.0.1 --server.headless true
+# Loopback only. To reach it from elsewhere use a VPN or a TLS proxy, and set a
+# login with `cli auth set`: without one the app is open.
+ExecStart=%h/yet-another-portfolio/.venv/bin/python -m streamlit run yap/app.py --server.address 127.0.0.1 --server.headless true
 Restart=on-failure
 
 [Install]

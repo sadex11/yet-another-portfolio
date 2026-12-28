@@ -17,6 +17,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import TextIO
 
+from yap.core.db.connection import make_private
+
 LOGGER_NAME = "yap"
 LOG_FILENAME = "sync.log"
 MAX_BYTES = 2_000_000
@@ -109,6 +111,7 @@ def setup_logging(
     )
 
     log_dir.mkdir(parents=True, exist_ok=True)
+    make_private(log_dir / LOG_FILENAME)
     file_handler = RotatingFileHandler(
         log_dir / LOG_FILENAME,
         maxBytes=MAX_BYTES,

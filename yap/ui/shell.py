@@ -249,7 +249,8 @@ def render_holdings_tab(ctx: PageContext) -> None:
 
     row = matching.iloc[0]
     asset_id = int(row["asset_id"])
-    st.subheader(fmt.label_with_ticker(str(row["name"]), str(row["identifier"])))
+    label = fmt.label_with_ticker(str(row["name"]), str(row["identifier"]))
+    st.subheader(fmt.plain(label))
 
     # xirr_pct is class-level, not truly per-asset: core.read_api.returns()
     # only supports asset_class scoping, not asset_id scoping.

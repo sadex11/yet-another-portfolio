@@ -45,6 +45,7 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     """Open a read-write connection with the project-wide PRAGMAs applied."""
     target = Path(path).expanduser() if path is not None else db_path()
     target.parent.mkdir(parents=True, exist_ok=True)
+    make_private(target)
     conn = sqlite3.connect(target, isolation_level=None)
     try:
         conn.row_factory = sqlite3.Row
@@ -55,6 +56,27 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
         conn.close()
         raise
     return conn
+
+
+def make_private(path: Path) -> None:
+    """Create ``path`` empty, or tighten it, so only its owner can read it.
+
+    SQLite gives the ``-wal`` and ``-shm`` files the database's own mode.
+    """
+    # Someone else's file cannot be changed; opening it still works as before.
+    with contextlib.suppress(OSError):
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        return
+    with contextlib.suppress(OSError):
+        if path.is_file() and path.stat().st_mode & 0o077:
+            path.chmod(0o600)
+
+
+def private_dir(path: Path) -> None:
+    """Make ``path`` a directory only its owner can enter."""
+    path.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        path.chmod(0o700)
 
 
 def connect_readonly(path: str | Path) -> sqlite3.Connection:
