@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
+import stat
 import threading
 import time
 from pathlib import Path
@@ -18,6 +20,7 @@ from starlette.testclient import TestClient
 from yap.core import mcp_token
 from yap.core.db.connection import connect
 from yap.core.db.schema import ensure_schema
+from yap.mcp_server import calllog
 from yap.mcp_server.http import Endpoint, host_refusal
 from yap.mcp_server.tools import MAX_WAITING, Reader
 
@@ -34,10 +37,17 @@ def set_options(monkeypatch: pytest.MonkeyPatch, options: dict[str, Any]) -> Non
     )
 
 
+def write_config(tmp_path: Path, extra: str = "") -> None:
+    (tmp_path / "config.toml").write_text(
+        f'[sync]\nlog_dir = "{tmp_path / "logs"}"\n{extra}'
+    )
+
+
 @pytest.fixture(autouse=True)
 def own_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("YAP_CONFIG", str(tmp_path / "config.toml"))
     monkeypatch.setenv("YAP_DB", str(tmp_path / "yap.db"))
+    write_config(tmp_path)
     set_options(monkeypatch, {"server.allowedHosts": ["localhost", "127.0.0.1"]})
 
 
@@ -48,13 +58,17 @@ def call(
     token: str | None = None,
     host: str = "localhost:8501",
     headers: Mapping[str, str] | None = None,
+    client_host: str = "127.0.0.1",
+    scheme: str = "http",
 ) -> Any:
     endpoint = Endpoint()
     app = Starlette(routes=[endpoint.route], lifespan=endpoint.lifespan)
     sent = {**HEADERS, **(headers or {})}
     if token is not None:
         sent["Authorization"] = f"Bearer {token}"
-    with TestClient(app, base_url=f"http://{host}") as client:
+    with TestClient(
+        app, base_url=f"{scheme}://{host}", client=(client_host, 50000)
+    ) as client:
         return client.post(
             endpoint.path,
             headers=sent,
@@ -256,3 +270,61 @@ def test_an_empty_allowed_list_means_local_names_only(
     assert host_refusal("localhost:8501", None) is None
     assert host_refusal("evil.test", "http://evil.test") is not None
     assert host_refusal("evil.test@localhost", None) is not None
+
+
+def test_another_machine_needs_https_unless_plain_http_is_allowed(
+    tmp_path: Path,
+) -> None:
+    token = mcp_token.create()
+    away = "192.0.2.7"
+
+    refused = call("tools/list", {}, token=token, client_host=away)
+    assert refused.status_code == 403
+    secure = call("tools/list", {}, token=token, client_host=away, scheme="https")
+    assert secure.status_code == 200
+    write_config(tmp_path, "[mcp]\nallow_plain_http = true\n")
+    assert call("tools/list", {}, token=token, client_host=away).status_code == 200
+
+
+def test_an_expired_token_is_refused() -> None:
+    token = mcp_token.create(days=1, now=datetime(2020, 1, 1, tzinfo=UTC))
+
+    assert call("tools/list", {}, token=token).status_code == 401
+
+
+def test_calls_and_refusals_are_logged_without_the_token(tmp_path: Path) -> None:
+    ensure_schema(conn := connect(tmp_path / "yap.db"))
+    conn.close()
+    token = mcp_token.create()
+
+    call("tools/list", {}, token="wrong-secret")
+    for name, arguments in (
+        ("get_overview", {"currency": "EUR"}),
+        ("get_overview", {"from_date": "x\nFAKE line " + "y" * 500}),
+        ("no_such_tool", {}),
+    ):
+        call("tools/call", {"name": name, "arguments": arguments}, token=token)
+
+    log = tmp_path / "logs" / "mcp.log"
+    lines = log.read_text().splitlines()
+    assert stat.S_IMODE(log.stat().st_mode) == 0o600
+    assert len(lines) == 4
+    assert "status=401" in lines[0] and "missing or wrong token" in lines[0]
+    assert "tool='get_overview'" in lines[1] and "outcome=ok" in lines[1]
+    assert "client=127.0.0.1" in lines[1] and "'currency': 'EUR'" in lines[1]
+    assert "outcome=error:" in lines[2] and len(lines[2]) < 400
+    assert "tool='no_such_tool'" in lines[3] and "outcome=error:" in lines[3]
+    assert token not in log.read_text() and "wrong-secret" not in log.read_text()
+
+
+def test_a_flood_of_refusals_does_not_fill_the_log(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    refused = calllog.Refusals()
+    handlers = calllog.start(tmp_path / "logs")
+    for _ in range(calllog.REFUSALS_PER_MINUTE * 3):
+        refused("192.0.2.7", 401, "missing or wrong token")
+    calllog.stop(handlers)
+
+    lines = (tmp_path / "logs" / "mcp.log").read_text().splitlines()
+    assert len(lines) == calllog.REFUSALS_PER_MINUTE
