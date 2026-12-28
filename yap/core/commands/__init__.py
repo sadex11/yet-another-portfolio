@@ -15,6 +15,7 @@ from types import ModuleType
 
 from yap.core.cli import SUBCOMMANDS, Subcommand, register
 from yap.core.commands import (
+    auth_cmd,
     config_cmd,
     download_cmd,
     import_cmd,
@@ -32,6 +33,7 @@ COMMAND_MODULES: list[ModuleType] = [
     agent_cmd,
     split_cmd,
     sync_cmd,
+    auth_cmd,
 ]
 
 

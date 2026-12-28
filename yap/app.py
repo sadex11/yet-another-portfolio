@@ -12,7 +12,7 @@ import streamlit as st
 from streamlit.navigation.page import StreamlitPage
 
 from yap.ui import api as api_module
-from yap.ui import downloads, state, sync_status, theme
+from yap.ui import downloads, login, state, sync_status, theme
 from yap.ui.api import ReadApi
 from yap.ui.classes import CONFIGS
 from yap.ui.dashboard import render_dashboard
@@ -58,6 +58,7 @@ def render_sidebar(api: ReadApi) -> None:
         sync_status.poll_sync(api)
         st.divider()
         downloads.render(api)
+        login.logout_button()
 
 
 def main() -> None:
@@ -67,6 +68,8 @@ def main() -> None:
         layout="wide",
     )
     theme.install()
+    # Before the database is opened: nothing runs for a visitor who is not in.
+    login.require()
 
     api = api_module.default_api()
     pages = build_pages(api)

@@ -37,8 +37,22 @@ poetry run python -m yap.core.cli init-db
 poetry run streamlit run yap/app.py
 ```
 
-The app has no login of its own. Keep it on `127.0.0.1` (the default of the
-unit in `deploy/`), or put it behind a VPN or an authenticating proxy.
+### Login
+
+The app asks for a password or token once you set one:
+
+```bash
+python -m yap.core.cli auth set              # prompts for a password
+python -m yap.core.cli auth set --generate   # or makes a token and prints it once
+python -m yap.core.cli auth remove
+```
+
+Only a salted scrypt hash is stored, in `auth` next to the config file, so a
+forgotten secret is replaced, not recovered. Each browser tab logs in again
+after a reload. Until you set one there is no login.
+
+The app speaks plain HTTP. Even with a login, keep it on `127.0.0.1` (the
+default of the unit in `deploy/`), or put it behind a VPN or a TLS proxy.
 
 ## Getting your data in
 
