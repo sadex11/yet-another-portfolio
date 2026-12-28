@@ -82,7 +82,7 @@ def private_dir(path: Path) -> None:
 def connect_readonly(path: str | Path) -> sqlite3.Connection:
     """Open an existing database read-only (used for the legacy migration)."""
     target = Path(path).expanduser().resolve()
-    conn = sqlite3.connect(f"file:{target}?mode=ro", uri=True, isolation_level=None)
+    conn = sqlite3.connect(f"{target.as_uri()}?mode=ro", uri=True, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
     return conn

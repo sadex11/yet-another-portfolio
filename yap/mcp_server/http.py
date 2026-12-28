@@ -1,0 +1,138 @@
+"""The MCP endpoint over streamable HTTP, behind a bearer token."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+
+from mcp.server.transport_security import TransportSecuritySettings
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
+from streamlit import config
+from streamlit.web.server.starlette.starlette_websocket import is_host_allowed
+
+from yap.core import mcp_token
+from yap.mcp_server import tools
+
+logger = logging.getLogger(__name__)
+
+LOCAL_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def path() -> str:
+    """``/mcp``, under ``server.baseUrlPath`` as the rest of the app is."""
+    base = str(config.get_option("server.baseUrlPath") or "").strip("/")
+    return f"/{base}/mcp" if base else "/mcp"
+
+
+def _name(netloc: str) -> str | None:
+    if "@" in netloc:
+        return None
+    try:
+        return urlsplit(f"//{netloc}").hostname
+    except ValueError:
+        return None
+
+
+def host_refusal(host: str, origin: str | None) -> PlainTextResponse | None:
+    """Refuse a ``Host`` the web app would refuse, or a foreign ``Origin``.
+
+    This stops a web page from reaching the server by pointing its own domain
+    name at it (DNS rebinding). Streamlit applies ``server.allowedHosts`` only
+    to its own endpoints, so its check is called here. This machine's own names
+    are always accepted. A browser request must come from the same host or from
+    this machine.
+    """
+    # An empty list lets the web app answer to any name; here it means none.
+    listed = bool(config.get_option("server.allowedHosts"))
+    if _name(host) not in LOCAL_NAMES and not (listed and is_host_allowed(host)):
+        return PlainTextResponse("Invalid Host header", status_code=421)
+    if origin is not None:
+        try:
+            source = urlsplit(origin)
+            same = source.netloc.lower() == host.lower()
+            local = source.hostname in LOCAL_NAMES
+        except ValueError:
+            same = local = False
+        if not (same or local):
+            return PlainTextResponse("Invalid Origin header", status_code=403)
+    return None
+
+
+class Guard:
+    """Let through only requests for this server carrying the current token.
+
+    The token file is read on every request, so creating, replacing and removing
+    a token take effect without a restart.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            refusal = self._refusal(scope)
+        except mcp_token.TokenError as exc:
+            logger.error("MCP: %s", exc)
+            refusal = PlainTextResponse("Unauthorized", status_code=401)
+        await (refusal or self.app)(scope, receive, send)
+
+    @staticmethod
+    def _refusal(scope: Scope) -> PlainTextResponse | None:
+        if mcp_token.stored_digest() is None:
+            return PlainTextResponse("Not Found", status_code=404)
+        headers: dict[bytes, str] = {}
+        for key, value in scope["headers"]:
+            if key in headers and key in (b"host", b"origin", b"authorization"):
+                return PlainTextResponse("Repeated header", status_code=400)
+            headers[key] = value.decode("latin-1")
+        refused = host_refusal(headers.get(b"host", ""), headers.get(b"origin"))
+        if refused is not None:
+            return refused
+        scheme, _, token = headers.get(b"authorization", "").partition(" ")
+        if scheme.lower() == "bearer" and mcp_token.verify(token.strip()):
+            return None
+        return PlainTextResponse(
+            "Unauthorized", status_code=401, headers={"WWW-Authenticate": "Bearer"}
+        )
+
+
+class Endpoint:
+    """The route to mount and the lifespan that must run around it.
+
+    The SDK app is built when the server starts,
+    once every configuration source has been read.
+    """
+
+    def __init__(self) -> None:
+        self._app: ASGIApp | None = None
+        self.path = path()
+        self.route = Route(self.path, Guard(self._serve))
+
+    @asynccontextmanager
+    async def lifespan(self, _host: object = None) -> AsyncIterator[None]:
+        app = tools.build().streamable_http_app(
+            streamable_http_path=self.path,
+            stateless_http=True,
+            json_response=True,
+            # Guard checks Host and Origin, with Streamlit's own rules.
+            transport_security=TransportSecuritySettings(
+                enable_dns_rebinding_protection=False
+            ),
+        )
+        # A mounted app's own lifespan never runs, so the host has to run it.
+        async with app.router.lifespan_context(app):
+            self._app = app
+            try:
+                yield
+            finally:
+                self._app = None
+
+    async def _serve(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if self._app is None:
+            await PlainTextResponse("Starting", status_code=503)(scope, receive, send)
+            return
+        await self._app(scope, receive, send)

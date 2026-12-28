@@ -76,4 +76,5 @@ def test_metrics_are_not_served() -> None:
 
 def test_the_entry_point_wraps_the_pages_in_the_guard() -> None:
     text = APP.read_text()
-    assert 'st.App("main.py", middleware=[Middleware(RequestGuard)])' in text
+    assert '"main.py",' in text
+    assert "middleware=[Middleware(RequestGuard)]" in text

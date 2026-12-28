@@ -10,6 +10,8 @@ No Streamlit here, so scheduled jobs can use it.
 | `sync/` | broker, FX and price jobs |
 | `sources/` | price and FX adapters, HTTP with limits and retries |
 | `metrics/`, `read_api.py` | positions, series, returns, income |
+| `analytics/` | plain-dict answers for the MCP tools |
+| `mcp_token.py` | the token MCP clients send |
 | `db/`, `repositories/` | SQLite schema, migrations, queries |
 | `cli.py`, `commands/` | `python -m yap.core.cli` |
 | `setup.py` | config file, own connectors, connector repositories |

@@ -19,6 +19,7 @@ from yap.core.commands import (
     config_cmd,
     download_cmd,
     import_cmd,
+    mcp_cmd,
     setup_cmd,
     agent_cmd,
     split_cmd,
@@ -34,6 +35,7 @@ COMMAND_MODULES: list[ModuleType] = [
     split_cmd,
     sync_cmd,
     auth_cmd,
+    mcp_cmd,
 ]
 
 
