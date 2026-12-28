@@ -1,6 +1,7 @@
 """Connection defaults, PRAGMAs and the write-transaction context manager."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -172,3 +173,16 @@ def test_require_sqlite_rejects_an_old_sqlite(
             require_sqlite(conn)
     finally:
         conn.close()
+
+
+def test_a_read_only_open_of_a_path_with_uri_characters(tmp_path: Path) -> None:
+    folder = tmp_path / "a#b?c%20"
+    folder.mkdir()
+    connect(folder / "yap.db").close()
+
+    with closing(connect_readonly(folder / "yap.db")) as conn:
+        assert conn.execute("PRAGMA database_list").fetchone()[2].endswith("yap.db")
+        with pytest.raises(sqlite3.OperationalError):
+            conn.execute("CREATE TABLE t (x)")
+
+    assert list(tmp_path.iterdir()) == [folder]

@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 
 from yap.core import read_api
+from yap.core.analytics.common import text
 from yap.core.models import PriceSource, TxType
 from yap.core.repositories import prices as prices_repo
 
@@ -30,7 +31,7 @@ def data_status(conn: sqlite3.Connection, today: date) -> dict[str, Any]:
         rows = assets[assets["price_source"] == source.value]
         return [
             {
-                "identifier": row["identifier"],
+                "identifier": text(row["identifier"]),
                 "asset_class": row["asset_class"],
                 "last_price_date": _day(last_close.get(row["id"])),
             }
@@ -59,7 +60,7 @@ def data_status(conn: sqlite3.Connection, today: date) -> dict[str, Any]:
         "without_price_source": valued_by(PriceSource.NONE),
         "sync_jobs": [
             {
-                "job": row["job"],
+                "job": text(row["job"]),
                 "last_status": row["status"],
                 "last_success_at": _text(row["last_success_at"]),
             }

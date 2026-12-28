@@ -2,7 +2,8 @@
 
 One place for your investments: ETFs, stocks, crypto, bonds, funds and P2P loans
 in a local SQLite database, with a Streamlit app on top. You run it on your
-own machine; portfolio data leaves it only if you [connect an AI client](#ask-an-ai-client-mcp).
+own machine; portfolio data goes to an AI model only if you [connect an AI client](#ask-an-ai-client-mcp)
+or use an AI browser download, which shows the model your provider's pages.
 
 Two providers work out of the box, **Interactive Brokers** (Flex Web Service) and
 **Coinmate** (API). Everything else is a *connector*: a folder you add yourself,
@@ -85,8 +86,12 @@ One tool so far, `get_data_status` (how current and complete the data is). The
 tools only read.
 
 **What a tool returns goes to whichever model your client uses.** The web login
-does not cover `/mcp`; the token does. It answers under the same names as the
+does not cover `/mcp`; the token does. With `server.baseUrlPath` set, the
+path is `/<base path>/mcp`. It answers under the same names as the
 app, so the `--server.address` and `--server.allowedHosts` above apply to it too.
+The token is sent as is, so away from this machine use a VPN or a TLS proxy.
+`claude mcp add` keeps it in your shell history and in Claude Code's settings;
+`cli mcp token` replaces it if that leaks.
 
 ## Getting your data in
 
