@@ -324,7 +324,12 @@ def _git(*argv: str, cwd: Path | None = None) -> str:
     if shutil.which("git") is None:
         raise SetupError("git is not installed")
     done = subprocess.run(
-        ["git", *argv], cwd=cwd, capture_output=True, text=True, check=False
+        ["git", *argv],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
     )
     if done.returncode != 0:
         raise SetupError(f"git {argv[0]} failed: {done.stderr.strip()[-300:]}")
@@ -369,8 +374,16 @@ def repo_changes(name: str, ref: str | None = None) -> tuple[Path, str, str]:
         raise SetupError("a ref cannot start with '-'")
     _git("fetch", "--quiet", "origin", cwd=target)
     commit = _git("rev-parse", ref or "origin/HEAD", cwd=target)
-    diff = _git("diff", "--no-ext-diff", "HEAD", commit, cwd=target)
-    return target, commit, diff
+    # The new commit's .gitattributes must not decide what is shown.
+    diff = _git(
+        "diff", "--no-ext-diff", "--no-textconv", "--text", "HEAD", commit, cwd=target
+    )
+    return target, commit, _printable(diff)
+
+
+def _printable(text: str) -> str:
+    """Escape codes and the like could hide lines from whoever reads the diff."""
+    return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
 
 
 def apply_update(clone: Path, commit: str) -> None:

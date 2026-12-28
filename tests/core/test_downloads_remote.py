@@ -163,7 +163,7 @@ def test_exec_transport_pipes_the_job_through_the_command(
     assert result.status == "ok"
     assert seen["argv"][:2] == ["ssh", "laptop"] and len(seen["argv"]) == 3
     assert remote.AGENT_TOKEN_FILE in seen["argv"][2]
-    assert b'"lender_b"' in seen["input"]
+    assert '"lender_b"' in seen["argv"][2]
 
 
 def test_exec_transport_timeout_is_capped(

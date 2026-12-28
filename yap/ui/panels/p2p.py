@@ -34,7 +34,7 @@ def overview_panel(ctx: PageContext) -> None:
     if unknown:
         st.warning(
             "Unrecognised transaction types (excluded from principal and earnings): "
-            + ", ".join(unknown)
+            + fmt.plain(", ".join(unknown))
         )
 
     st.subheader("Outstanding principal")

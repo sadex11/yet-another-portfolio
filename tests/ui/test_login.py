@@ -9,7 +9,7 @@ from tests.ui.fakes import FakeReadApi
 from yap.core import auth
 from yap.ui import api as api_module
 
-APP = str(Path(__file__).resolve().parents[2] / "yap" / "app.py")
+APP = str(Path(__file__).resolve().parents[2] / "yap" / "main.py")
 SECRET = "correct horse battery"
 
 

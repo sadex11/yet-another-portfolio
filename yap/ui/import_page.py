@@ -11,7 +11,7 @@ import streamlit as st
 
 from yap.core import connectors
 from yap.core.metrics.fx_matrix import MissingFx
-from yap.ui import state
+from yap.ui import format as fmt, state
 from yap.ui.api import ImportPreview, ImportReport, ReadApi
 from yap.ui.classes import CONFIGS, PageContext
 from yap.ui.intervals import current_interval
@@ -70,7 +70,7 @@ def render_report(report: ImportReport) -> None:
     with st.expander(f"Errors ({len(report.errors)})", expanded=bool(report.errors)):
         if report.errors:
             for message in report.errors:
-                st.write(message)
+                st.write(fmt.plain(message))
         else:
             st.write("No errors.")
 
@@ -98,12 +98,12 @@ def import_widget(
         result = preview(api, payload, upload.name, choice)
     except ValueError as error:
         # core raises when an explicit platform_hint contradicts the file.
-        st.error(str(error))
+        st.error(fmt.plain(error))
         return
     if result.detected_format is None:
         st.error("Unrecognised file format. Pick the format explicitly and retry.")
         for message in result.errors:
-            st.write(message)
+            st.write(fmt.plain(message))
         return
 
     st.markdown(f":blue-badge[Detected: {result.detected_format}]")
@@ -117,7 +117,7 @@ def import_widget(
     st.dataframe(result.rows, hide_index=True, key=f"{key_prefix}_preview")
     with st.expander(f"Errors ({len(result.errors)})", expanded=bool(result.errors)):
         for message in result.errors or ["No errors."]:
-            st.write(message)
+            st.write(fmt.plain(message))
 
     if st.button("Import", type="primary", key=f"{key_prefix}_confirm"):
         report = run_import(api, payload, upload.name, choice)

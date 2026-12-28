@@ -13,6 +13,8 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
+from yap.core.db.connection import make_private
+
 _LABEL = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -44,6 +46,7 @@ def backup_database(
     while target.exists():
         target = source.with_name(f"{source.name}.bak-{stamp}-{label}-{counter}")
         counter += 1
+    make_private(target)
     with sqlite3.connect(target) as copy:
         conn.backup(copy)
     copy.close()
