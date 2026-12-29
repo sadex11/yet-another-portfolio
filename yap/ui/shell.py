@@ -121,6 +121,9 @@ def render_asset_page(
     is_wholly_snapshot = (
         not series.empty and not is_split and bool(series["is_snapshot"].any())
     )
+    sync_status.outdated_warning(
+        api, positions, as_of=today_val, asset_class=cfg.asset_class
+    )
     value, invested, pnl, income = headline_values(positions, cfg)
     cards.metric_row(
         cards.headline_cards(

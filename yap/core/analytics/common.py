@@ -10,15 +10,13 @@ from typing import Any
 import pandas as pd
 
 from yap.core import read_api
-from yap.core.models import AssetClass, PriceSource, TxType
+from yap.core.models import AssetClass
 
 #: Longest stored text handed to a model.
 MAX_TEXT = 120
 _MONEY = ("value", "net_invested", "income_cum", "pnl")
 #: Less than this is nothing: sold quantities leave float crumbs behind.
 _NOTHING = 0.005
-#: What changes how much of a holding there is.
-_MOVES_HOLDING = (TxType.BUY, TxType.SELL, TxType.PRINCIPAL_REPAYMENT)
 
 
 class BadArgument(ValueError):
@@ -202,29 +200,12 @@ def held(series: pd.DataFrame, of: Scope) -> pd.DataFrame:
 
 
 def outdated_values(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
-    """A warning for holdings bought or sold since their value was last entered.
-
-    A snapshot is the value of the whole holding, so it cannot follow a trade:
-    value and profit are wrong until a newer one is entered.
-    """
-    book = read_api.load_ledger(conn, of.asset_class)
-    until = pd.Timestamp(of.until)
-
-    def newest(frame: pd.DataFrame) -> pd.Series:
-        """The last day up to ``until`` per asset id."""
-        days = pd.to_datetime(frame["date"])
-        return days[days <= until].groupby(frame["asset_id"]).max()
-
-    trades = book.transactions
-    traded = newest(trades[trades["type"].astype(str).isin(_MOVES_HOLDING)])
-    # An asset with no snapshot at all is carried at cost, which follows trades.
-    entered = newest(book.prices)
-    snapshots = book.assets[book.assets["price_source"] == PriceSource.SNAPSHOT.value]
-    names = [
-        str(text(identifier))
-        for key, identifier in zip(snapshots["id"], snapshots["identifier"])
-        if key in traded.index and key in entered.index and traded[key] > entered[key]
-    ]
+    """:func:`read_api.outdated_values` as a warning to put into an answer."""
+    ids = read_api.outdated_values(
+        conn, as_of=of.until.isoformat(), asset_class=of.asset_class
+    )
+    identifiers = asset_names(conn)["identifier"]
+    names = [str(text(identifiers[key])) for key in ids]
     if not names:
         return {}
     return {

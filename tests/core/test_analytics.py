@@ -483,3 +483,26 @@ def test_income_rows_are_ordered_by_ticker_before_the_cut(
     rows = ledger.income(conn, scope(conn), group_by="asset")["rows"]
 
     assert [row["key"] for row in rows] == ["T18", "T19", "T20"]
+
+
+def test_outdated_values_are_listed_by_asset_id(
+    conn: sqlite3.Connection, seed: Seeder
+) -> None:
+    fund = seed.asset(
+        asset_class=AssetClass.FUND,
+        identifier="FUND",
+        currency="EUR",
+        price_source=PriceSource.SNAPSHOT,
+    )
+
+    def buy(day: str) -> None:
+        seed.tx(asset_id=fund, date=day, type=TxType.BUY, amount=100.0, currency="EUR")
+
+    buy("2026-01-01")
+    # Never valued: carried at cost.
+    assert read_api.outdated_values(conn, as_of="2026-07-01") == []
+    seed.price(asset_id=fund, date="2026-02-01", close=100.0, currency="EUR")
+    buy("2026-03-01")
+
+    assert read_api.outdated_values(conn, as_of="2026-07-01") == [fund]
+    assert read_api.outdated_values(conn, as_of="2026-02-15") == []

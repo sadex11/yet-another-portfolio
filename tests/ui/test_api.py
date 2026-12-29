@@ -35,6 +35,7 @@ def test_read_api_methods_take_no_connection() -> None:
         "confirm_download",
         "sync_version",
         "newest_close",
+        "outdated_values",
         "staleness",
         "is_stale",
         "preview_import",
