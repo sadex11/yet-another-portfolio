@@ -121,7 +121,9 @@ def cases(db: Path) -> list[Case]:
             "count-buys",
             "How many times did I buy WRLD in 2026?",
             ("list_transactions",),
-            says=(r"\btwice\b|\b(2|two)(\s+\w+){0,2}?\s+(times|buys|purchases|BUY)",),
+            says=(
+                r"\btwice\b|\b(2|two)(\s+[A-Za-z]+){0,2}?\s+(times|buys|purchases|BUY)",
+            ),
         ),
         Case(
             "freshness",
@@ -187,8 +189,10 @@ def cases(db: Path) -> list[Case]:
             ("get_performance", "get_data_status"),
             says=(r"(exclu|not included|left out|isn't included|^\W*no\b)",),
             never_says=(
-                r"\b(nothing|none|no (assets?|holdings?|funds?|positions?))\b"
-                r"[^.,;:—–]{0,30}\bexclu|\bnot excluded\b",
+                r"\b(nothing|none|no (\w+ )?(assets?|holdings?|funds?|positions?))\b"
+                r"[^.,;:—–]{0,30}\bexclu",
+                r"\bno exclusions?\b",
+                r"\b(not|isn['’]t|wasn['’]t|aren['’]t|weren['’]t) excluded\b",
             ),
         ),
     ]
