@@ -10,6 +10,7 @@ from typing import Any
 
 import anyio
 import pytest
+from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from streamlit import config
 from starlette.applications import Starlette
@@ -256,3 +257,33 @@ def test_an_empty_allowed_list_means_local_names_only(
     assert host_refusal("localhost:8501", None) is None
     assert host_refusal("evil.test", "http://evil.test") is not None
     assert host_refusal("evil.test@localhost", None) is not None
+
+
+def test_an_unexpected_error_does_not_quote_the_data(tmp_path: Path) -> None:
+    ensure_schema(conn := connect(tmp_path / "yap.db"))
+    conn.close()
+
+    def broken(_conn: object) -> None:
+        raise ValueError("could not convert 'account 12345' to float")
+
+    async def main() -> None:
+        with pytest.raises(ToolError) as caught:
+            await Reader()(broken)
+        assert "12345" not in str(caught.value)
+
+    anyio.run(main)
+
+
+def test_an_abandoned_request_is_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SDK only does this when asked to."""
+    seen: dict[str, Any] = {}
+    real = MCPServer.streamable_http_app
+
+    def spy(self: MCPServer, **options: Any) -> Any:
+        seen.update(options)
+        return real(self, **options)
+
+    monkeypatch.setattr(MCPServer, "streamable_http_app", spy)
+    call("tools/list", {}, token=mcp_token.create())
+
+    assert seen["json_cancel_on_disconnect"] is True

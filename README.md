@@ -82,8 +82,18 @@ claude mcp add --transport http yap http://127.0.0.1:8501/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
-One tool so far, `get_data_status` (how current and complete the data is). The
-tools only read.
+The tools only read:
+
+| Tool | What it returns |
+| --- | --- |
+| `get_data_status` | how current and complete the data is |
+| `get_overview` | value, money invested, income and profit, in total and by class |
+| `get_positions` | each holding: name, quantity, price, value, profit, weight |
+| `get_performance` | returns, largest fall and monthly returns for a period |
+| `get_contribution` | profit and value per holding over a period |
+| `get_allocation` | shares by class, currency and largest holdings |
+| `get_income` | dividends and interest by month, quarter or year |
+| `list_transactions` | single transactions: date, type, asset, quantity, price, amount, source |
 
 **What a tool returns goes to whichever model your client uses.** The web login
 does not cover `/mcp`; the token does. With `server.baseUrlPath` set, the

@@ -182,7 +182,13 @@ def test_income_by_asset(book: sqlite3.Connection) -> None:
 
     assert result["total_income"] == 20.0
     assert result["rows"] == [
-        {"period_start": "2026-04-01", "key": "BANK", "income": 20.0}
+        {
+            "period_start": "2026-04-01",
+            "key": "BANK",
+            "name": result["rows"][0]["name"],
+            "asset_class": "stock",
+            "income": 20.0,
+        }
     ]
 
 
@@ -214,3 +220,131 @@ def test_a_from_date_before_all_data_is_the_whole_history(
     of = scope(book, from_date="0001-01-01")
 
     assert portfolio.overview(book, of)["total"]["profit_in_period"] == 170.0
+
+
+def test_income_booked_after_the_newest_price_is_counted(
+    book: sqlite3.Connection, seed: Seeder
+) -> None:
+    stock = read_api.assets(book).set_index("identifier")["id"]["BANK"]
+    seed.tx(
+        asset_id=int(stock),
+        date="2026-07-01",
+        type=TxType.DIVIDEND,
+        amount=250.0,
+        currency="CZK",
+    )
+    seed.fx("2026-07-01", "CZK", 25.0)
+
+    of = scope(book)
+
+    assert of.until == date(2026, 7, 1)
+    assert ledger.income(book, of, group_by="total")["total_income"] == 30.0
+    assert portfolio.overview(book, of)["total"]["income_total"] == 30.0
+
+
+def test_a_from_date_after_the_newest_price_runs_to_today(
+    book: sqlite3.Connection,
+) -> None:
+    of = scope(book, from_date="2026-07-01")
+
+    assert of.until == TODAY
+
+
+def test_a_tiny_price_is_not_rounded_away(
+    conn: sqlite3.Connection, seed: Seeder
+) -> None:
+    coin = seed.asset(
+        asset_class=AssetClass.CRYPTO,
+        identifier="DUST",
+        currency="EUR",
+        price_source=PriceSource.YFINANCE,
+    )
+    seed.tx(
+        asset_id=coin,
+        date="2026-01-01",
+        type=TxType.BUY,
+        amount=4.2,
+        quantity=1000.0,
+        price=0.0042,
+        currency="EUR",
+    )
+    seed.price(asset_id=coin, date="2026-01-01", close=0.0042, currency="EUR")
+
+    held = portfolio.positions(conn, scope(conn))["positions"]
+    booked = ledger.transactions(conn, scope(conn))["transactions"]
+
+    assert held[0]["price"] == 0.0042 and booked[0]["price"] == 0.0042
+
+
+def test_two_assets_with_one_ticker_keep_their_own_income(
+    conn: sqlite3.Connection, seed: Seeder
+) -> None:
+    for klass, paid in ((AssetClass.STOCK, 10.0), (AssetClass.ETF, 5.0)):
+        asset = seed.asset(asset_class=klass, identifier="SAME", currency="EUR")
+        seed.tx(
+            asset_id=asset,
+            date="2026-02-01",
+            type=TxType.DIVIDEND,
+            amount=paid,
+            currency="EUR",
+        )
+
+    rows = ledger.income(conn, scope(conn), group_by="asset")["rows"]
+
+    assert sorted((row["asset_class"], row["income"]) for row in rows) == [
+        ("etf", 5.0),
+        ("stock", 10.0),
+    ]
+
+
+def test_a_shown_identifier_finds_its_transactions(
+    conn: sqlite3.Connection, seed: Seeder
+) -> None:
+    asset = seed.asset(
+        asset_class=AssetClass.STOCK, identifier="Odd\n  Name", currency="EUR"
+    )
+    seed.tx(
+        asset_id=asset,
+        date="2026-02-01",
+        type=TxType.DIVIDEND,
+        amount=1.0,
+        currency="EUR",
+    )
+
+    result = ledger.transactions(conn, scope(conn), identifier="odd name")
+
+    assert result["matched"] == 1
+
+
+def test_an_asset_sold_before_the_period_is_left_out(
+    book: sqlite3.Connection, seed: Seeder
+) -> None:
+    gone = seed.asset(
+        asset_class=AssetClass.FUND,
+        identifier="GONE",
+        currency="EUR",
+        price_source=PriceSource.SNAPSHOT,
+    )
+    for day, kind, amount in (
+        ("2026-01-01", TxType.BUY, 100.0),
+        ("2026-02-01", TxType.SELL, 120.0),
+    ):
+        seed.tx(
+            asset_id=gone,
+            date=day,
+            type=kind,
+            amount=amount,
+            quantity=1.0,
+            currency="EUR",
+        )
+    seed.price(asset_id=gone, date="2026-01-01", close=100.0, currency="EUR")
+    # A snapshot stays in force until the next one, so the sale records none left.
+    seed.price(asset_id=gone, date="2026-02-01", close=0.0, currency="EUR")
+
+    later = scope(book, from_date="2026-04-01")
+    parts = performance.contribution(book, later)["assets"]
+    whole = performance.contribution(book, scope(book))["assets"]
+
+    assert {row["identifier"] for row in parts} == {"WRLD", "BANK"}
+    assert "GONE" in {row["identifier"] for row in whole}
+    assert performance.performance(book, later)["excluded_from_twr_and_drawdown"] == []

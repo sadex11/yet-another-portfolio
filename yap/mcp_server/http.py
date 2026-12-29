@@ -118,6 +118,8 @@ class Endpoint:
             streamable_http_path=self.path,
             stateless_http=True,
             json_response=True,
+            # A request nobody is waiting for gives up its place in the queue.
+            json_cancel_on_disconnect=True,
             # Guard checks Host and Origin, with Streamlit's own rules.
             transport_security=TransportSecuritySettings(
                 enable_dns_rebinding_protection=False

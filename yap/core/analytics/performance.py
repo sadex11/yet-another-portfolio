@@ -13,6 +13,7 @@ from yap.core.analytics.common import (
     changes,
     daily_by_asset,
     has_base,
+    held,
     money,
     ratio,
     total,
@@ -60,7 +61,8 @@ def performance(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
 
     # TWR chains daily returns, which a value typed in now and then cannot give.
     priced = series[~series["is_snapshot"]]
-    excluded = series.loc[series["is_snapshot"], "key"].unique()
+    in_period = held(series, of)
+    excluded = in_period.loc[in_period["is_snapshot"], "key"].unique()
     twr = twr_annual = max_drawdown = None
     if not priced.empty:
         line = total(priced)
@@ -118,7 +120,7 @@ def contribution(
     conn: sqlite3.Connection, of: Scope, *, limit: int = 20
 ) -> dict[str, Any]:
     """Profit made over the period, per asset. The parts add up to the total."""
-    series = daily_by_asset(conn, of)
+    series = held(daily_by_asset(conn, of), of)
     if series.empty:
         return {**of.header, "total_profit": None, "assets": []}
     per_asset = changes(series, of)

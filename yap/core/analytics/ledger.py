@@ -8,7 +8,14 @@ from typing import Any
 import pandas as pd
 
 from yap.core import read_api
-from yap.core.analytics.common import Scope, money, text
+from yap.core.analytics.common import (
+    BadArgument,
+    Scope,
+    asset_names,
+    money,
+    text,
+    unit_price,
+)
 from yap.core.metrics import income as income_metrics
 from yap.core.metrics.fx_matrix import convert_at_date, daily_grid, to_display_matrix
 from yap.core.models import TxType
@@ -27,9 +34,9 @@ def income(
 ) -> dict[str, Any]:
     """Dividends and interest per period, converted at the day each was paid."""
     if period not in PERIODS:
-        raise ValueError(f"period must be one of: {', '.join(PERIODS)}")
+        raise BadArgument(f"period must be one of: {', '.join(PERIODS)}")
     if group_by not in GROUPS:
-        raise ValueError(f"group_by must be one of: {', '.join(GROUPS)}")
+        raise BadArgument(f"group_by must be one of: {', '.join(GROUPS)}")
     ledger = read_api.load_ledger(conn, of.asset_class)
     frame = ledger.transactions
     if not frame.empty:
@@ -46,8 +53,21 @@ def income(
         frame,
         to_display_matrix(ledger.fx, daily_grid(days.min(), days.max()), of.currency),
     )
-    by = {"total": None, "asset_class": "asset_class", "asset": "identifier"}[group_by]
+    by = {"total": None, "asset_class": "asset_class", "asset": "asset_id"}[group_by]
     grouped = income_metrics.income_frame(converted, freq=PERIODS[period], by=by)
+    names = asset_names(conn) if group_by == "asset" else None
+
+    def labels(key: str) -> dict[str, str | None]:
+        if names is None:
+            return {"key": text(key)}
+        # Grouped by id: two assets may share a ticker.
+        asset = names.loc[int(float(key))]
+        return {
+            "key": text(asset["identifier"]),
+            "name": text(asset["name"]),
+            "asset_class": str(asset["asset_class"]),
+        }
+
     return {
         **of.header,
         "period": period,
@@ -56,7 +76,7 @@ def income(
         "rows": [
             {
                 "period_start": _day(row["date"]),
-                "key": text(row["key"]),
+                **labels(row["key"]),
                 "income": money(row["income"]),
             }
             for _, row in grouped.tail(MAX_ROWS).iterrows()
@@ -77,7 +97,7 @@ def transactions(
         wanted = None if types is None else [TxType(item.upper()) for item in types]
     except ValueError:
         choices = ", ".join(item.value for item in TxType)
-        raise ValueError(f"types must be among: {choices}") from None
+        raise BadArgument(f"types must be among: {choices}") from None
     frame = read_api.transactions(
         conn,
         asset_class=of.asset_class,
@@ -86,7 +106,10 @@ def transactions(
         until=of.until.isoformat(),
     )
     if identifier is not None:
-        frame = frame[frame["identifier"].str.lower() == identifier.lower()]
+        # As the other tools show it, which is not always as it is stored.
+        wanted_name = (text(identifier) or "").casefold()
+        shown_as = frame["identifier"].map(lambda v: (text(v) or "").casefold())
+        frame = frame[shown_as == wanted_name]
     totals = (
         []
         if frame.empty
@@ -116,7 +139,7 @@ def transactions(
                 "quantity": (
                     None if pd.isna(row["quantity"]) else float(row["quantity"])
                 ),
-                "price": money(row["price"]),
+                "price": unit_price(row["price"]),
                 "amount": money(row["amount"]),
                 "currency": text(row["currency"]),
                 "source": text(row["source"]),

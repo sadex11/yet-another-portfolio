@@ -9,6 +9,7 @@ import pandas as pd
 
 from yap.core import read_api
 from yap.core.analytics.common import (
+    BadArgument,
     Scope,
     asset_names,
     changes,
@@ -16,6 +17,7 @@ from yap.core.analytics.common import (
     money,
     ratio,
     text,
+    unit_price,
 )
 
 SORT_KEYS = ("value", "pnl", "pnl_pct", "weight")
@@ -74,7 +76,7 @@ def positions(
 ) -> dict[str, Any]:
     """The holdings at ``of.until``, largest first by ``sort_by``."""
     if sort_by not in SORT_KEYS:
-        raise ValueError(f"sort_by must be one of: {', '.join(SORT_KEYS)}")
+        raise BadArgument(f"sort_by must be one of: {', '.join(SORT_KEYS)}")
     if include_closed:
         frame = read_api.positions(
             conn,
@@ -97,7 +99,7 @@ def positions(
                 "name": text(row["name"]),
                 "asset_class": row["asset_class"],
                 "quantity": round(float(row["quantity"]), 8),
-                "price": money(row["price_native"]),
+                "price": unit_price(row["price_native"]),
                 "price_currency": text(row["price_currency"]),
                 "price_date": row["price_date"],
                 "value": money(row["value"]),
