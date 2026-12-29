@@ -12,6 +12,12 @@ display_currencies = ["EUR", "USD"]
 job_timeout_seconds = 600
 # log_dir = "~/.config/yap/logs"
 
+[mcp]
+# The token is sent as is, so /mcp answers other machines only over HTTPS. Set
+# this when something else already encrypts the way there, such as a VPN.
+# The token itself is made with `python -m yap.core.cli mcp token`.
+# allow_plain_http = false
+
 [connectors]
 # Extra connector folders; relative ones are next to this file.
 # paths = ["connectors"]
