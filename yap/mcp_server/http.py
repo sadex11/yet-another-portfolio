@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
@@ -15,7 +16,8 @@ from streamlit import config
 from streamlit.web.server.starlette.starlette_websocket import is_host_allowed
 
 from yap.core import mcp_token
-from yap.mcp_server import tools
+from yap.core.config import ConfigError, load_config
+from yap.mcp_server import calllog, tools
 
 logger = logging.getLogger(__name__)
 
@@ -62,42 +64,85 @@ def host_refusal(host: str, origin: str | None) -> PlainTextResponse | None:
     return None
 
 
+def is_private(scope: Scope) -> bool:
+    """Whether the token travelled where others cannot read it.
+
+    TLS, or a caller on this machine. A TLS proxy on this machine passes the
+    scheme on, and a plain HTTP one passes on the caller's address.
+    """
+    client = scope.get("client")
+    host = str(client[0]) if client else ""
+    if scope.get("scheme") == "https":
+        return True
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_loopback
+
+
 class Guard:
-    """Let through only requests for this server carrying the current token.
+    """Let through only requests for this server carrying a valid token.
 
     The token file is read on every request, so creating, replacing and removing
     a token take effect without a restart.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, allow_plain_http: bool = False) -> None:
         self.app = app
+        self.allow_plain_http = allow_plain_http
+        self.refused = calllog.Refusals()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             refusal = self._refusal(scope)
         except mcp_token.TokenError as exc:
             logger.error("MCP: %s", exc)
-            refusal = PlainTextResponse("Unauthorized", status_code=401)
-        await (refusal or self.app)(scope, receive, send)
+            refusal = _unauthorized(), "damaged token file"
+        if refusal is None:
+            await self.app(scope, receive, send)
+            return
+        response, reason = refusal
+        client = scope.get("client")
+        # A switched off endpoint is not worth a line per probe.
+        if response.status_code != 404:
+            self.refused(
+                str(client[0]) if client else "unknown", response.status_code, reason
+            )
+        await response(scope, receive, send)
 
-    @staticmethod
-    def _refusal(scope: Scope) -> PlainTextResponse | None:
-        if mcp_token.stored_digest() is None:
-            return PlainTextResponse("Not Found", status_code=404)
+    def _refusal(self, scope: Scope) -> tuple[PlainTextResponse, str] | None:
+        current = mcp_token.stored()
+        if current is None:
+            return PlainTextResponse("Not Found", status_code=404), "off"
         headers: dict[bytes, str] = {}
         for key, value in scope["headers"]:
             if key in headers and key in (b"host", b"origin", b"authorization"):
-                return PlainTextResponse("Repeated header", status_code=400)
+                response = PlainTextResponse("Repeated header", status_code=400)
+                return response, "repeated header"
             headers[key] = value.decode("latin-1")
         refused = host_refusal(headers.get(b"host", ""), headers.get(b"origin"))
         if refused is not None:
-            return refused
+            return refused, "foreign host or origin"
+        if not (self.allow_plain_http or is_private(scope)):
+            response = PlainTextResponse(
+                "Use HTTPS, or set [mcp] allow_plain_http for a VPN", status_code=403
+            )
+            return response, "plain HTTP from another machine"
         scheme, _, token = headers.get(b"authorization", "").partition(" ")
-        if scheme.lower() == "bearer" and mcp_token.verify(token.strip()):
-            return None
-        return PlainTextResponse(
-            "Unauthorized", status_code=401, headers={"WWW-Authenticate": "Bearer"}
-        )
+        if scheme.lower() != "bearer" or not mcp_token.matches(token.strip(), current):
+            return _unauthorized(), "missing or wrong token"
+        invalid = current.refusal()
+        if invalid is not None:
+            return _unauthorized(), f"token {invalid}"
+        return None
+
+
+def _unauthorized() -> PlainTextResponse:
+    return PlainTextResponse(
+        "Unauthorized", status_code=401, headers={"WWW-Authenticate": "Bearer"}
+    )
 
 
 class Endpoint:
@@ -109,8 +154,13 @@ class Endpoint:
 
     def __init__(self) -> None:
         self._app: ASGIApp | None = None
+        config_file = load_config()
+        plain = config_file.section("mcp").get("allow_plain_http", False)
+        if not isinstance(plain, bool):
+            raise ConfigError("[mcp] allow_plain_http must be true or false")
+        self.log_dir = config_file.sync.log_dir
         self.path = path()
-        self.route = Route(self.path, Guard(self._serve))
+        self.route = Route(self.path, Guard(self._serve, allow_plain_http=plain))
 
     @asynccontextmanager
     async def lifespan(self, _host: object = None) -> AsyncIterator[None]:
@@ -126,12 +176,16 @@ class Endpoint:
             ),
         )
         # A mounted app's own lifespan never runs, so the host has to run it.
-        async with app.router.lifespan_context(app):
-            self._app = app
-            try:
-                yield
-            finally:
-                self._app = None
+        handlers = calllog.start(self.log_dir)
+        try:
+            async with app.router.lifespan_context(app):
+                self._app = app
+                try:
+                    yield
+                finally:
+                    self._app = None
+        finally:
+            calllog.stop(handlers)
 
     async def _serve(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self._app is None:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import stat
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -41,6 +43,55 @@ def test_a_damaged_file_is_an_error_not_an_absent_token() -> None:
         mcp_token.verify("anything")
 
 
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"sha256": "0" * 64},
+        {"sha256": "0" * 64, "created": "2026-01-01", "expires": "2026-02-01"},
+        {
+            "sha256": "0" * 64,
+            "created": "2026-02-01T00:00:00+00:00",
+            "expires": "2026-01-01T00:00:00+00:00",
+        },
+        {"sha256": "0" * 64, "created": "soon", "expires": "later"},
+        [],
+    ],
+)
+def test_missing_or_impossible_dates_are_damage(record: object) -> None:
+    mcp_token.token_path().write_text(json.dumps(record))
+
+    with pytest.raises(mcp_token.TokenError):
+        mcp_token.stored()
+
+
+def test_a_token_is_valid_only_between_its_dates() -> None:
+    made = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    token = mcp_token.create(days=30, now=made)
+
+    assert mcp_token.verify(token, made)
+    assert mcp_token.verify(token, made - timedelta(hours=1))
+    assert mcp_token.verify(token, made + timedelta(days=30, seconds=-1))
+    assert not mcp_token.verify(token, made + timedelta(days=30))
+    assert not mcp_token.verify(token, made - timedelta(days=2))
+
+
+@pytest.mark.parametrize("days", [0, -1, 366])
+def test_a_period_out_of_range_is_refused(days: int) -> None:
+    with pytest.raises(mcp_token.TokenError):
+        mcp_token.create(days=days)
+
+    assert mcp_token.stored() is None
+
+
+def test_status_says_when_the_token_has_expired(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mcp_token.create(days=1, now=datetime(2020, 1, 1, tzinfo=UTC))
+
+    assert cli.main(["mcp", "status"]) == cli.EXIT_OK
+    assert "expired" in capsys.readouterr().out
+
+
 def test_the_command_prints_the_token_once(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["mcp", "token"]) == cli.EXIT_OK
     token = capsys.readouterr().out.split()[-1]
@@ -49,4 +100,4 @@ def test_the_command_prints_the_token_once(capsys: pytest.CaptureFixture[str]) -
     assert cli.main(["mcp", "status"]) == cli.EXIT_OK
     assert token not in capsys.readouterr().out
     assert cli.main(["mcp", "token", "--remove"]) == cli.EXIT_OK
-    assert mcp_token.stored_digest() is None
+    assert mcp_token.stored() is None
