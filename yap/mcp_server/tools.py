@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import time
 from collections.abc import Callable
 from contextlib import closing
 from datetime import date
@@ -21,6 +22,7 @@ from yap.core.analytics.status import data_status
 from yap.core.config import load_config
 from yap.core.db.connection import connect_readonly, db_path
 from yap.core.metrics.fx_matrix import MissingFx
+from yap.mcp_server import calllog
 
 logger = logging.getLogger(__name__)
 
@@ -94,9 +96,30 @@ def _query(function: Callable[[sqlite3.Connection], T]) -> T:
         raise ToolError(str(exc)) from exc
 
 
+class LoggedServer(MCPServer):
+    """An MCP server that writes every tool call to the call log."""
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> Any:
+        request = None if context is None else context.request_context.request
+        client = getattr(getattr(request, "client", None), "host", "unknown")
+        started = time.monotonic()
+        outcome = "cancelled"
+        try:
+            result = await super().call_tool(name, arguments, context)
+            outcome = "ok"
+            return result
+        except Exception as exc:
+            outcome = f"error:{type(exc).__name__}"
+            raise
+        finally:
+            calllog.call(client, name, arguments, outcome, time.monotonic() - started)
+
+
 def build() -> MCPServer:
     read = Reader()
-    server = MCPServer(
+    server = LoggedServer(
         "yap",
         # Leave logging as the app set it up.
         log_level=None,

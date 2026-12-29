@@ -70,7 +70,8 @@ The app also answers [MCP](https://modelcontextprotocol.io) at `/mcp`, on the
 same port. It is off until you make a token:
 
 ```bash
-python -m yap.core.cli mcp token            # prints it once; run again to replace it
+python -m yap.core.cli mcp token            # valid 90 days, printed once
+python -m yap.core.cli mcp token --days 30  # 1 to 365; replaces the old one
 python -m yap.core.cli mcp status
 python -m yap.core.cli mcp token --remove   # off again
 ```
@@ -89,9 +90,35 @@ tools only read.
 does not cover `/mcp`; the token does. With `server.baseUrlPath` set, the
 path is `/<base path>/mcp`. It answers under the same names as the
 app, so the `--server.address` and `--server.allowedHosts` above apply to it too.
-The token is sent as is, so away from this machine use a VPN or a TLS proxy.
-`claude mcp add` keeps it in your shell history and in Claude Code's settings;
-`cli mcp token` replaces it if that leaks.
+The token is sent as is, so `/mcp` answers other machines only over HTTPS. If
+a VPN already encrypts the way there, allow plain HTTP:
+
+```toml
+[mcp]
+allow_plain_http = true
+```
+
+A request from this machine that says it was forwarded (`X-Forwarded-For`,
+`Forwarded`, `X-Real-IP`, `Via`) needs HTTPS too: have a TLS proxy connect to
+`127.0.0.1` and send `X-Forwarded-Proto: https`. A forwarder that adds no such
+header (`ssh -L`, `socat`, nginx's plain `proxy_pass`) looks like a local
+client and cannot be detected, so do not put one in front of the app without
+TLS. A token from before tokens expired no longer works: run `cli mcp token`
+again.
+
+`claude mcp add` keeps the token in your shell history and in Claude Code's
+settings. To avoid that, put it in an environment variable and add this to a
+project's `.mcp.json`:
+
+```json
+{"mcpServers": {"yap": {"type": "http", "url": "http://127.0.0.1:8501/mcp",
+  "headers": {"Authorization": "Bearer ${YAP_MCP_TOKEN}"}}}}
+```
+
+Every call is written to `mcp.log` in the log folder (`~/.config/yap/logs`
+unless `[sync] log_dir` says otherwise): time, caller's address, tool,
+arguments, outcome and duration, and refused requests with the reason (60 an
+hour at most, the rest counted). Tokens and results are never written.
 
 ## Getting your data in
 
