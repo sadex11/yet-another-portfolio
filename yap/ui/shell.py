@@ -79,8 +79,10 @@ def render_asset_page(
     interval = intervals.interval_control()
 
     try:
+        # Holdings and totals run to today, as on the Portfolio page: what was
+        # booked after the newest price counts. Prices are the same either way.
         positions = state.positions(
-            api, as_of=as_of, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
+            api, as_of=today_val, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
         )
         series = state.value_series(
             api, ccy=ccy, to=as_of, asset_class=cfg.asset_class, kind=cfg.kind

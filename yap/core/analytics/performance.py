@@ -15,6 +15,7 @@ from yap.core.analytics.common import (
     has_base,
     held,
     money,
+    outdated_values,
     ratio,
     total,
     text,
@@ -96,6 +97,7 @@ def performance(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     names = asset_names(conn)["identifier"]
     return {
         **of.header,
+        **outdated_values(conn, of),
         "days": days,
         "dietz_return": ratio(period_dietz),
         "twr_return": ratio(twr),
@@ -120,9 +122,13 @@ def contribution(
     conn: sqlite3.Connection, of: Scope, *, limit: int = 20
 ) -> dict[str, Any]:
     """Profit made over the period, per asset. The parts add up to the total."""
-    series = held(daily_by_asset(conn, of), of)
+    daily = daily_by_asset(conn, of)
+    if daily.empty:
+        return {**of.header, "total_profit": None, "matched": 0, "assets": []}
+    series = held(daily, of)
     if series.empty:
-        return {**of.header, "total_profit": None, "assets": []}
+        # There is history, but nothing was held in this period.
+        return {**of.header, "total_profit": 0.0, "matched": 0, "assets": []}
     per_asset = changes(series, of)
     profit = per_asset["pnl_change"]
     whole = float(profit.sum())
@@ -131,6 +137,7 @@ def contribution(
     rest = ordered.iloc[len(shown) :]
     return {
         **of.header,
+        **outdated_values(conn, of),
         "total_profit": money(whole),
         "matched": len(ordered),
         "assets": [

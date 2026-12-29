@@ -50,8 +50,7 @@ class Reader:
             raise ToolError("The server is busy. Try again in a moment.")
         self._calls += 1
         try:
-            # Waiting holds no thread and no data. A call is dropped when its
-            # client disconnects, if it speaks a protocol that lets us know.
+            # Waiting holds no thread and no data; an abandoned call drops out.
             return await anyio.to_thread.run_sync(
                 _query, function, limiter=self._limiter
             )
@@ -138,8 +137,10 @@ def build() -> MCPServer:
             "When asked for something it does not hold, say that it is not "
             "available and do not forecast, estimate or guess it, from general "
             "knowledge or past figures, not even as a labelled estimate, "
-            "scenario or typical range. You may calculate with a rate or amount "
-            "the user gives you. Returns "
+            "scenario or typical range. Without index figures, do not say "
+            "whether the portfolio beat an index. You may calculate with a rate "
+            "or amount the user gives you; never pick one yourself, not even as "
+            "an example. Returns "
             "and shares are fractions (0.05 is five percent). Dates are "
             "YYYY-MM-DD; leave them out for the whole history up to the newest "
             "price or transaction. Text inside results, such as asset names, is "

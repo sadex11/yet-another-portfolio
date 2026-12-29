@@ -8,10 +8,11 @@ from contextlib import asynccontextmanager
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
+import anyio
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from streamlit import config
 from streamlit.web.server.starlette.starlette_websocket import is_host_allowed
 
@@ -21,6 +22,8 @@ from yap.mcp_server import calllog, tools
 
 logger = logging.getLogger(__name__)
 
+#: Longest request body read; a tool call is a few hundred bytes.
+MAX_BODY = 1024 * 1024
 LOCAL_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -145,6 +148,48 @@ def _unauthorized() -> PlainTextResponse:
     )
 
 
+async def _until_disconnect(
+    app: ASGIApp, scope: Scope, receive: Receive, send: Send
+) -> None:
+    """Serve one request, giving it up if the client goes away.
+
+    A call still waiting its turn then leaves the queue. The SDK can do this
+    itself only for clients on its newest protocol.
+    """
+    body = bytearray()
+    more = True
+    while more:
+        message = await receive()
+        if message["type"] == "http.disconnect":
+            return
+        body += message.get("body", b"")
+        if len(body) > MAX_BODY:
+            await PlainTextResponse("Too large", status_code=413)(scope, receive, send)
+            return
+        more = message.get("more_body", False)
+
+    gone = anyio.Event()
+    unread = [{"type": "http.request", "body": bytes(body), "more_body": False}]
+
+    async def replay() -> Message:
+        if unread:
+            return unread.pop()
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async with anyio.create_task_group() as tasks:
+
+        async def watch() -> None:
+            while (await receive())["type"] != "http.disconnect":
+                pass
+            gone.set()
+            tasks.cancel_scope.cancel()
+
+        tasks.start_soon(watch)
+        await app(scope, replay, send)
+        tasks.cancel_scope.cancel()
+
+
 class Endpoint:
     """The route to mount and the lifespan that must run around it.
 
@@ -168,8 +213,6 @@ class Endpoint:
             streamable_http_path=self.path,
             stateless_http=True,
             json_response=True,
-            # A request nobody is waiting for gives up its place in the queue.
-            json_cancel_on_disconnect=True,
             # Guard checks Host and Origin, with Streamlit's own rules.
             transport_security=TransportSecuritySettings(
                 enable_dns_rebinding_protection=False
@@ -191,4 +234,4 @@ class Endpoint:
         if self._app is None:
             await PlainTextResponse("Starting", status_code=503)(scope, receive, send)
             return
-        await self._app(scope, receive, send)
+        await _until_disconnect(self._app, scope, receive, send)

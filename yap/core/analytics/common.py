@@ -10,11 +10,15 @@ from typing import Any
 import pandas as pd
 
 from yap.core import read_api
-from yap.core.models import AssetClass
+from yap.core.models import AssetClass, PriceSource, TxType
 
 #: Longest stored text handed to a model.
 MAX_TEXT = 120
 _MONEY = ("value", "net_invested", "income_cum", "pnl")
+#: Less than this is nothing: sold quantities leave float crumbs behind.
+_NOTHING = 0.005
+#: What changes how much of a holding there is.
+_MOVES_HOLDING = (TxType.BUY, TxType.SELL, TxType.PRINCIPAL_REPAYMENT)
 
 
 class BadArgument(ValueError):
@@ -182,15 +186,55 @@ def held(series: pd.DataFrame, of: Scope) -> pd.DataFrame:
     if series.empty:
         return series
     ordered = series.sort_values("date", kind="stable")
-    moved = ordered.groupby("key")[list(_MONEY)]
+    grouped = ordered.groupby("key")[list(_MONEY)]
+    first = grouped.first()
     inside = ordered
     if of.since is not None and has_base(series, of):
         # The day before the period only shows where it started from.
         inside = ordered[ordered["date"] >= pd.Timestamp(of.since)]
-    active = inside["value"].ne(0).groupby(inside["key"]).any()
-    changed = (moved.last() - moved.first()).abs().gt(0.005).any(axis=1)
+    else:
+        # As in changes(): the whole history counts from nothing.
+        first = first * 0.0
+    active = inside["value"].abs().gt(_NOTHING).groupby(inside["key"]).any()
+    changed = (grouped.last() - first).abs().gt(_NOTHING).any(axis=1)
     keys = active[active].index.union(changed[changed].index)
     return series[series["key"].isin(keys)]
+
+
+def outdated_values(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
+    """A warning for holdings bought or sold since their value was last entered.
+
+    A snapshot is the value of the whole holding, so it cannot follow a trade:
+    value and profit are wrong until a newer one is entered.
+    """
+    book = read_api.load_ledger(conn, of.asset_class)
+    until = pd.Timestamp(of.until)
+
+    def newest(frame: pd.DataFrame) -> pd.Series:
+        """The last day up to ``until`` per asset id."""
+        days = pd.to_datetime(frame["date"])
+        return days[days <= until].groupby(frame["asset_id"]).max()
+
+    trades = book.transactions
+    traded = newest(trades[trades["type"].astype(str).isin(_MOVES_HOLDING)])
+    # An asset with no snapshot at all is carried at cost, which follows trades.
+    entered = newest(book.prices)
+    snapshots = book.assets[book.assets["price_source"] == PriceSource.SNAPSHOT.value]
+    names = [
+        str(text(identifier))
+        for key, identifier in zip(snapshots["id"], snapshots["identifier"])
+        if key in traded.index and key in entered.index and traded[key] > entered[key]
+    ]
+    if not names:
+        return {}
+    return {
+        "outdated_values": sorted(names),
+        "warning": (
+            "these were bought or sold after their value was last entered, so "
+            "their value and profit, and any total with them, are wrong until a "
+            "newer value is entered"
+        ),
+    }
 
 
 def asset_names(conn: sqlite3.Connection) -> pd.DataFrame:

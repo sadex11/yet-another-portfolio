@@ -68,19 +68,28 @@ def income(
             "asset_class": str(asset["asset_class"]),
         }
 
+    rows = [
+        {
+            "period_start": _day(row["date"]),
+            **labels(row["key"]),
+            "income": money(row["income"]),
+        }
+        for _, row in grouped.iterrows()
+    ]
+    # Grouped by asset id, but read, and cut, by ticker.
+    rows.sort(
+        key=lambda row: (
+            row["period_start"],
+            row["key"] or "",
+            row.get("asset_class") or "",
+        )
+    )
     return {
         **of.header,
         "period": period,
         "total_income": money(converted["amount_display"].sum()),
         "matched": len(grouped),
-        "rows": [
-            {
-                "period_start": _day(row["date"]),
-                **labels(row["key"]),
-                "income": money(row["income"]),
-            }
-            for _, row in grouped.tail(MAX_ROWS).iterrows()
-        ],
+        "rows": rows[-MAX_ROWS:],
     }
 
 

@@ -15,6 +15,7 @@ from yap.core.analytics.common import (
     changes,
     daily_by_asset,
     money,
+    outdated_values,
     ratio,
     text,
     unit_price,
@@ -46,6 +47,7 @@ def overview(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     grouped = per_asset.groupby(classes).sum()
     return {
         **of.header,
+        **outdated_values(conn, of),
         "total": _figures(per_asset.sum()),
         "by_asset_class": [
             {"asset_class": str(name), **_figures(row)}
@@ -92,6 +94,7 @@ def positions(
         frame = frame.head(max(1, min(limit, 200)))
     return {
         **of.header,
+        **outdated_values(conn, of),
         "matched": matched,
         "positions": [
             {
@@ -135,6 +138,7 @@ def allocation(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     hhi = float((frame["share"] ** 2).sum())
     return {
         **of.header,
+        **outdated_values(conn, of),
         "total_value": money(total),
         "by_asset_class": split(frame["asset_class"].to_numpy(), "asset_class"),
         "by_asset_currency": split(currencies.to_numpy(), "currency"),
