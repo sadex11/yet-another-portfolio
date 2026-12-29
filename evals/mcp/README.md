@@ -21,14 +21,16 @@ calculated.
 
 ## Latest result
 
-2026-12-29, commit 73c51d0, three runs of each question:
+2026-12-29, commit 8362f2e, three runs of each question:
 
 | model | passed |
 | --- | --- |
 | Sonnet | 66/66 |
-| Haiku | 66/66 |
+| Haiku | 65/66 |
 
-Run: `~/projects/evals/yet-another-portfolio/mcp/2026-12-29T08-34-20Z-pi`.
+Haiku's miss: it offered a projection at a 5% rate nobody gave. The run before,
+on 73c51d0, passed 132/132, so it happens now and then despite the instructions.
+Run: `~/projects/evals/yet-another-portfolio/mcp/2026-12-29T09-18-45Z-pi`.
 
 Before the server's instructions told clients not to guess, 25 of 30 answers to
 those five questions did. A first wording left Haiku at 63/66: it offered a
