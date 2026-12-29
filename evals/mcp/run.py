@@ -194,7 +194,6 @@ def main() -> int:
 
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     out = RESULTS / f"{stamp}-{platform.node().removeprefix('cc-')}"
-    (out / "transcripts").mkdir(parents=True)
 
     commit = subprocess.run(
         ["git", "describe", "--always", "--dirty"],
@@ -213,6 +212,8 @@ def main() -> int:
         if unknown := set(args.case or []) - {c.id for c in every}:
             parser.error(f"unknown case: {', '.join(sorted(unknown))}")
         wanted = [c for c in every if not args.case or c.id in args.case]
+        # Only now: a refused run leaves no empty folder behind.
+        (out / "transcripts").mkdir(parents=True)
         token = mcp_token.create(days=1)
         port = _free_port()
         mcp_config = folder / "mcp.json"

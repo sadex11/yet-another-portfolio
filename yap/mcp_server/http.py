@@ -110,6 +110,9 @@ class Guard:
     def __init__(self, app: ASGIApp, *, allow_plain_http: object = False) -> None:
         self.app = app
         self.allow_plain_http = allow_plain_http
+        if not isinstance(allow_plain_http, bool):
+            # Said once: a line per request would let anyone fill the log.
+            logger.error("MCP: [mcp] allow_plain_http must be true or false")
         self.refused = calllog.Refusals()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -117,7 +120,9 @@ class Guard:
             refusal = self._refusal(scope)
         except mcp_token.TokenError as exc:
             logger.error("MCP: %s", exc)
-            refusal = _unauthorized(), "damaged token file"
+            old = isinstance(exc, mcp_token.OldTokenError)
+            reason = "token file from an older version" if old else "damaged token file"
+            refusal = _unauthorized(), reason
         if refusal is None:
             await self.app(scope, receive, send)
             return
@@ -136,7 +141,6 @@ class Guard:
             return PlainTextResponse("Not Found", status_code=404), "off"
         if not isinstance(self.allow_plain_http, bool):
             # Closes this endpoint only; the web app has nothing to do with it.
-            logger.error("MCP: [mcp] allow_plain_http must be true or false")
             response = PlainTextResponse("MCP is misconfigured", status_code=503)
             return response, "[mcp] allow_plain_http is not true or false"
         headers: dict[bytes, str] = {}
