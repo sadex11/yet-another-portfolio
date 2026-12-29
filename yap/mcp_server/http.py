@@ -16,12 +16,23 @@ from streamlit import config
 from streamlit.web.server.starlette.starlette_websocket import is_host_allowed
 
 from yap.core import mcp_token
-from yap.core.config import ConfigError, load_config
+from yap.core.config import load_config
 from yap.mcp_server import calllog, tools
 
 logger = logging.getLogger(__name__)
 
 LOCAL_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+#: Any of these says a request from this machine started somewhere else.
+FORWARDING_HEADERS = frozenset(
+    {
+        b"forwarded",
+        b"via",
+        b"x-forwarded-for",
+        b"x-forwarded-host",
+        b"x-forwarded-proto",
+        b"x-real-ip",
+    }
+)
 
 
 def path() -> str:
@@ -67,13 +78,17 @@ def host_refusal(host: str, origin: str | None) -> PlainTextResponse | None:
 def is_private(scope: Scope) -> bool:
     """Whether the token travelled where others cannot read it.
 
-    TLS, or a caller on this machine. A TLS proxy on this machine passes the
-    scheme on, and a plain HTTP one passes on the caller's address.
+    TLS, or a caller on this machine. A proxy on this machine that says it
+    forwards a request is only believed with TLS: uvicorn takes the scheme from
+    ``X-Forwarded-Proto`` when it comes over 127.0.0.1. A forwarder that adds no
+    header, such as ``ssh -L`` or ``socat``, cannot be told from a local caller.
     """
     client = scope.get("client")
     host = str(client[0]) if client else ""
     if scope.get("scheme") == "https":
         return True
+    if any(key.lower() in FORWARDING_HEADERS for key, _ in scope.get("headers", [])):
+        return False
     try:
         address = ip_address(host)
     except ValueError:
@@ -89,7 +104,7 @@ class Guard:
     a token take effect without a restart.
     """
 
-    def __init__(self, app: ASGIApp, *, allow_plain_http: bool = False) -> None:
+    def __init__(self, app: ASGIApp, *, allow_plain_http: object = False) -> None:
         self.app = app
         self.allow_plain_http = allow_plain_http
         self.refused = calllog.Refusals()
@@ -116,6 +131,11 @@ class Guard:
         current = mcp_token.stored()
         if current is None:
             return PlainTextResponse("Not Found", status_code=404), "off"
+        if not isinstance(self.allow_plain_http, bool):
+            # Closes this endpoint only; the web app has nothing to do with it.
+            logger.error("MCP: [mcp] allow_plain_http must be true or false")
+            response = PlainTextResponse("MCP is misconfigured", status_code=503)
+            return response, "[mcp] allow_plain_http is not true or false"
         headers: dict[bytes, str] = {}
         for key, value in scope["headers"]:
             if key in headers and key in (b"host", b"origin", b"authorization"):
@@ -156,11 +176,10 @@ class Endpoint:
         self._app: ASGIApp | None = None
         config_file = load_config()
         plain = config_file.section("mcp").get("allow_plain_http", False)
-        if not isinstance(plain, bool):
-            raise ConfigError("[mcp] allow_plain_http must be true or false")
         self.log_dir = config_file.sync.log_dir
         self.path = path()
-        self.route = Route(self.path, Guard(self._serve, allow_plain_http=plain))
+        self.guard = Guard(self._serve, allow_plain_http=plain)
+        self.route = Route(self.path, self.guard)
 
     @asynccontextmanager
     async def lifespan(self, _host: object = None) -> AsyncIterator[None]:
@@ -183,6 +202,7 @@ class Endpoint:
                 finally:
                     self._app = None
         finally:
+            self.guard.refused.flush()
             calllog.stop(handlers)
 
     async def _serve(self, scope: Scope, receive: Receive, send: Send) -> None:

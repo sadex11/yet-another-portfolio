@@ -80,6 +80,9 @@ def stored() -> Token | None:
         return None
     except (OSError, UnicodeError) as exc:
         raise TokenError(f"cannot read {path}: {exc}") from exc
+    if _DIGEST.fullmatch(content.strip()):
+        # A bare digest: tokens had no dates then.
+        raise TokenError(f"{path} is from an older version: run `cli mcp token`")
     try:
         data = json.loads(content)
         token = Token(
