@@ -145,3 +145,26 @@ def test_a_holding_traded_after_its_value_is_named(
     assert len(at.warning) == int(outdated)
     if outdated:
         assert str(first["identifier"])[:2] in at.warning[0].value
+
+
+def test_a_name_with_other_punctuation_gets_no_stray_backslash(
+    fake_api: FakeReadApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = fake_api.positions
+
+    def positions(**kwargs: object) -> pd.DataFrame:
+        frame = real(**kwargs)
+        frame.loc[frame.index[0], "identifier"] = "Spoření – *2020*"
+        return frame
+
+    monkeypatch.setattr(fake_api, "positions", positions)
+    first = int(
+        positions(as_of=date(2026, 9, 10), display_ccy="CZK")["asset_id"].iloc[0]
+    )
+    monkeypatch.setattr(fake_api, "outdated_values", lambda **_: [first])
+
+    at = AppTest.from_function(
+        _outdated_app, kwargs={"api": fake_api}, default_timeout=60
+    ).run()
+
+    assert r"Spoření – \*2020\*" in at.warning[0].value

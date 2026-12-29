@@ -7,6 +7,7 @@ through core's trigger_background() and polls the returned process handle.
 from __future__ import annotations
 
 import re
+import string
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
@@ -105,7 +106,9 @@ def outdated_warning(
     if shown.empty:
         return
     # Stored text, so none of it may act as Markdown.
-    names = ", ".join(re.sub(r"([^\w\s])", r"\\\1", str(name)) for name in shown)
+    # Markdown only escapes ASCII punctuation: a backslash before "–" would show.
+    punctuation = f"([{re.escape(string.punctuation)}])"
+    names = ", ".join(re.sub(punctuation, r"\\\1", str(name)) for name in shown)
     st.warning(
         f"Bought or sold after the value was last entered: {names}. Value and "
         "profit, and the totals with them, are wrong until you enter a new value."

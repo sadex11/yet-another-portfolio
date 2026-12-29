@@ -200,31 +200,36 @@ def held(series: pd.DataFrame, of: Scope) -> pd.DataFrame:
 
 
 def outdated_values(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
-    """:func:`read_api.outdated_values` as a warning to put into an answer."""
-    # Both ends: a value that was wrong where the period starts skews what the
-    # period made, even when a newer one has been entered since.
-    ends = [of.until]
-    if of.since is not None and of.since > date.min:
-        ends.append(of.since - timedelta(days=1))
-    ids = {
-        key
-        for end in ends
-        for key in read_api.outdated_values(
-            conn, as_of=end.isoformat(), asset_class=of.asset_class
-        )
-    }
+    """:func:`read_api.outdated_values` as warnings to put into an answer.
+
+    Wrong at the end of the period and wrong where it starts are told apart:
+    the second skews what the period made and leaves today's value alone.
+    """
     identifiers = asset_names(conn)["identifier"]
-    names = [str(text(identifiers[key])) for key in ids]
-    if not names:
-        return {}
-    return {
-        "outdated_values": sorted(names),
-        "warning": (
+
+    def outdated_on(day: date) -> list[str]:
+        ids = read_api.outdated_values(
+            conn, as_of=day.isoformat(), asset_class=of.asset_class
+        )
+        return sorted(str(text(identifiers[key])) for key in ids)
+
+    found: dict[str, Any] = {}
+    if names := outdated_on(of.until):
+        found["outdated_values"] = names
+        found["warning"] = (
             "these were bought or sold after their value was last entered, so "
             "their value and profit, and any total with them, are wrong until a "
             "newer value is entered"
-        ),
-    }
+        )
+    if of.since is not None and of.since > date.min:
+        if names := outdated_on(of.since - timedelta(days=1)):
+            found["outdated_at_period_start"] = names
+            found["period_warning"] = (
+                "the value of these was out of date where the period starts, so "
+                "the change and profit of the period are wrong; this says nothing "
+                "against their value at the end of it"
+            )
+    return found
 
 
 def asset_names(conn: sqlite3.Connection) -> pd.DataFrame:

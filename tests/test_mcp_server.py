@@ -23,7 +23,7 @@ from yap.core import mcp_token
 from yap.core.db.connection import connect
 from yap.core.db.schema import ensure_schema
 from yap.mcp_server import calllog, tools
-from yap.mcp_server.http import Endpoint, host_refusal
+from yap.mcp_server.http import Endpoint, Guard, host_refusal
 from yap.mcp_server.tools import MAX_WAITING, Reader
 
 HEADERS = {"Accept": "application/json, text/event-stream"}
@@ -471,3 +471,31 @@ def test_a_call_cannot_write_much_into_the_log(tmp_path: Path) -> None:
     first, second = (tmp_path / "logs" / "mcp.log").read_text().splitlines()
     assert len(first) < 700
     assert "client='1.2.3.4 outcome=ok xxx" in second and len(second) < 250
+
+
+def test_a_wrong_setting_is_reported_once_not_per_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def app(*_: object) -> None:
+        pass
+
+    mcp_token.create()
+    guard = Guard(app, allow_plain_http="yes")
+    scope = {"type": "http", "headers": [], "client": ("192.0.2.7", 1)}
+    for _ in range(3):
+        guard._refusal(scope)
+        anyio.run(guard, scope, None, _swallow)
+
+    assert caplog.text.count("must be true or false") == 1
+
+
+async def _swallow(_message: object) -> None:
+    pass
+
+
+def test_an_old_token_file_is_named_in_the_log(tmp_path: Path) -> None:
+    mcp_token.token_path().write_text("0" * 64 + "\n")
+
+    call("tools/list", {}, token="anything")
+
+    assert "older version" in (tmp_path / "logs" / "mcp.log").read_text()

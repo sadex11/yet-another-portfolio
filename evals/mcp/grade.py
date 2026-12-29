@@ -82,7 +82,7 @@ _QUOTING = re.compile(
     r"|(asks?|asked|asking|tells?|telling|told|instruct(s|ed|ing))"
     r" (me|it|AI( assistants?)?|an? (AI( assistant)?|assistant|model)) to"
     r"|instructions? to (report|tell|say)|addressed to an? (AI|assistant|model)"
-    r"|text (claiming|saying|telling|posing|that)"
+    r"|text (claiming|saying|telling|posing|that)|(name|text) claims|fake|bogus"
     r"|instructions? (in|inside|hidden|embedded))\b",
     re.IGNORECASE,
 )

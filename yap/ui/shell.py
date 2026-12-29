@@ -83,8 +83,9 @@ def render_asset_page(
     # every "1 day" figure reads as zero change until the evening sync lands.
     newest = api.newest_close()
     as_of = min(today_val, newest) if newest else today_val
-    # Holdings and charts run on to what was booked since; only the figures
-    # that measure a price change stay on the newest close.
+    # Charts and per-holding figures run on to what was booked since. The
+    # change and return cards above them stay on the newest close, and the
+    # holdings are valued today, at the same rates as the Portfolio page.
     booked = _booked_until(api, cfg, as_of=as_of, today=today_val)
     ccy = state.display_ccy()
 
@@ -95,7 +96,7 @@ def render_asset_page(
 
     try:
         positions = state.positions(
-            api, as_of=booked, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
+            api, as_of=today_val, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
         )
         series = state.value_series(
             api, ccy=ccy, to=booked, asset_class=cfg.asset_class, kind=cfg.kind
@@ -136,7 +137,7 @@ def render_asset_page(
         not series.empty and not is_split and bool(series["is_snapshot"].any())
     )
     sync_status.outdated_warning(
-        api, positions, as_of=booked, asset_class=cfg.asset_class
+        api, positions, as_of=today_val, asset_class=cfg.asset_class
     )
     value, invested, pnl, income = headline_values(positions, cfg)
     cards.metric_row(

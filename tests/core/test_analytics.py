@@ -528,7 +528,9 @@ def test_a_value_wrong_where_the_period_starts_is_flagged(
 
     result = performance.contribution(book, scope(book, from_date="2026-04-01"))
 
-    assert result["outdated_values"] == ["FUND"]
+    assert result["outdated_at_period_start"] == ["FUND"] and result["period_warning"]
+    # Entered again since, so the value itself is fine.
+    assert "outdated_values" not in result and "warning" not in result
 
 
 def test_a_holding_bought_again_while_recorded_as_nothing_is_flagged(

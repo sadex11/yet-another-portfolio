@@ -331,7 +331,8 @@ def test_holdings_and_charts_run_to_what_was_booked_after_the_newest_close(
     assert not at.exception
     # The one dated after today does not count.
     assert asked == {
-        "positions": date(2026, 9, 9),
+        # Today, so the rates are the Portfolio page's.
+        "positions": date(2026, 9, 10),
         "value_series": date(2026, 9, 9),
         "interval_delta": date(2026, 9, 7),
     }

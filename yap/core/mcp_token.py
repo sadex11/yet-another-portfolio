@@ -37,6 +37,10 @@ class TokenError(RuntimeError):
     """The token file cannot be used, or a validity period is not acceptable."""
 
 
+class OldTokenError(TokenError):
+    """The file was written by a version whose tokens had no dates."""
+
+
 @dataclass(frozen=True)
 class Token:
     """What is stored about the current token."""
@@ -82,7 +86,7 @@ def stored() -> Token | None:
         raise TokenError(f"cannot read {path}: {exc}") from exc
     if _DIGEST.fullmatch(content.strip()):
         # A bare digest: tokens had no dates then.
-        raise TokenError(f"{path} is from an older version: run `cli mcp token`")
+        raise OldTokenError(f"{path} is from an older version: run `cli mcp token`")
     try:
         data = json.loads(content)
         token = Token(
