@@ -9,13 +9,16 @@ import pandas as pd
 
 from yap.core import read_api
 from yap.core.analytics.common import (
+    BadArgument,
     Scope,
     asset_names,
     changes,
     daily_by_asset,
     money,
+    outdated_values,
     ratio,
     text,
+    unit_price,
 )
 
 SORT_KEYS = ("value", "pnl", "pnl_pct", "weight")
@@ -38,12 +41,18 @@ def overview(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     """Totals at ``of.until`` and what changed over the period, by class."""
     series = daily_by_asset(conn, of)
     if series.empty:
-        return {**of.header, "total": None, "by_asset_class": []}
+        return {
+            **of.header,
+            **outdated_values(conn, of),
+            "total": None,
+            "by_asset_class": [],
+        }
     per_asset = changes(series, of)
     classes = asset_names(conn)["asset_class"].reindex(per_asset.index)
     grouped = per_asset.groupby(classes).sum()
     return {
         **of.header,
+        **outdated_values(conn, of),
         "total": _figures(per_asset.sum()),
         "by_asset_class": [
             {"asset_class": str(name), **_figures(row)}
@@ -74,7 +83,7 @@ def positions(
 ) -> dict[str, Any]:
     """The holdings at ``of.until``, largest first by ``sort_by``."""
     if sort_by not in SORT_KEYS:
-        raise ValueError(f"sort_by must be one of: {', '.join(SORT_KEYS)}")
+        raise BadArgument(f"sort_by must be one of: {', '.join(SORT_KEYS)}")
     if include_closed:
         frame = read_api.positions(
             conn,
@@ -90,6 +99,7 @@ def positions(
         frame = frame.head(max(1, min(limit, 200)))
     return {
         **of.header,
+        **outdated_values(conn, of),
         "matched": matched,
         "positions": [
             {
@@ -97,7 +107,7 @@ def positions(
                 "name": text(row["name"]),
                 "asset_class": row["asset_class"],
                 "quantity": round(float(row["quantity"]), 8),
-                "price": money(row["price_native"]),
+                "price": unit_price(row["price_native"]),
                 "price_currency": text(row["price_currency"]),
                 "price_date": row["price_date"],
                 "value": money(row["value"]),
@@ -117,7 +127,12 @@ def allocation(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     frame = _held(conn, of)
     total = 0.0 if frame.empty else float(frame["value"].sum())
     if total <= 0:
-        return {**of.header, "total_value": money(total), "by_asset_class": []}
+        return {
+            **of.header,
+            **outdated_values(conn, of),
+            "total_value": money(total),
+            "by_asset_class": [],
+        }
     frame = frame.assign(share=frame["value"] / total).sort_values(
         "share", ascending=False
     )
@@ -133,6 +148,7 @@ def allocation(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     hhi = float((frame["share"] ** 2).sum())
     return {
         **of.header,
+        **outdated_values(conn, of),
         "total_value": money(total),
         "by_asset_class": split(frame["asset_class"].to_numpy(), "asset_class"),
         "by_asset_currency": split(currencies.to_numpy(), "currency"),

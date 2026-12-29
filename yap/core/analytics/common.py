@@ -15,9 +15,15 @@ from yap.core.models import AssetClass
 #: Longest stored text handed to a model.
 MAX_TEXT = 120
 _MONEY = ("value", "net_invested", "income_cum", "pnl")
+#: Less than this is nothing: sold quantities leave float crumbs behind.
+_NOTHING = 0.005
 
 
-def text(value: Any) -> str | None:
+class BadArgument(ValueError):
+    """A wrong argument. Its message is written for the caller to read."""
+
+
+def text(value: Any, limit: int = MAX_TEXT) -> str | None:
     """Stored text on one short line.
 
     Names come from statements and providers. Removing line breaks and control
@@ -28,12 +34,17 @@ def text(value: Any) -> str | None:
         return None
     printable = "".join(c if c.isprintable() else " " for c in str(value))
     line = " ".join(printable.split())
-    return line if len(line) <= MAX_TEXT else line[: MAX_TEXT - 1] + "…"
+    return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
 def money(value: Any) -> float | None:
     """``value`` to the cent; ``None`` when there is no number."""
     return None if value is None or pd.isna(value) else round(float(value), 2) + 0.0
+
+
+def unit_price(value: Any) -> float | None:
+    """A price to ten significant digits: some cost a fraction of a cent."""
+    return None if value is None or pd.isna(value) else float(f"{float(value):.10g}")
 
 
 def ratio(value: Any) -> float | None:
@@ -47,7 +58,7 @@ def parse_day(value: str | None, name: str) -> date | None:
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise ValueError(f"{name} must be a date as YYYY-MM-DD") from None
+        raise BadArgument(f"{name} must be a date as YYYY-MM-DD") from None
 
 
 @dataclass(frozen=True)
@@ -81,26 +92,40 @@ def scope(
     """Check the arguments and fill in the defaults.
 
     ``to_date`` defaults to the newest stored price, as the dashboard does: the
-    days after it only repeat it.
+    days after it only repeat it. A transaction booked later than that, or a
+    later ``from_date``, moves the end on so neither is left out.
     """
     today = today or date.today()
     since = parse_day(from_date, "from_date")
     until = parse_day(to_date, "to_date")
     if until is None:
-        newest = read_api.newest_close(conn)
-        until = today if newest is None else min(today, date.fromisoformat(newest))
+        until = _newest_day(conn, today)
+        if since is not None and until < since <= today:
+            until = today
     until = min(until, today)
     if since is not None and since > until:
-        raise ValueError(f"from_date {since} is after to_date {until}")
+        raise BadArgument(f"from_date {since} is after to_date {until}")
     code = currency.strip().upper()
     if len(code) != 3 or not code.isalpha():
-        raise ValueError("currency must be a three letter code such as EUR")
+        raise BadArgument("currency must be a three letter code such as EUR")
     try:
         klass = None if asset_class is None else AssetClass(asset_class.lower())
     except ValueError:
         choices = ", ".join(item.value for item in AssetClass)
-        raise ValueError(f"asset_class must be one of: {choices}") from None
+        raise BadArgument(f"asset_class must be one of: {choices}") from None
     return Scope(code, since, until, klass)
+
+
+def _newest_day(conn: sqlite3.Connection, today: date) -> date:
+    """The last day up to ``today`` with a price or a transaction."""
+    newest = read_api.newest_close(conn)
+    if newest is None:
+        return today
+    booked = read_api.transactions(conn, until=today.isoformat())["date"]
+    latest = date.fromisoformat(newest)
+    if not booked.empty:
+        latest = max(latest, pd.Timestamp(booked.max()).date())
+    return min(today, latest)
 
 
 def daily_by_asset(conn: sqlite3.Connection, of: Scope) -> pd.DataFrame:
@@ -149,6 +174,57 @@ def changes(series: pd.DataFrame, of: Scope) -> pd.DataFrame:
         start = start * 0.0
     moved = end - start
     return end.join(moved, rsuffix="_change")
+
+
+def held(series: pd.DataFrame, of: Scope) -> pd.DataFrame:
+    """``series`` without the assets that had no part in the period.
+
+    One sold before it still has rows: its cumulative figures carry on.
+    """
+    if series.empty:
+        return series
+    ordered = series.sort_values("date", kind="stable")
+    grouped = ordered.groupby("key")[list(_MONEY)]
+    first = grouped.first()
+    inside = ordered
+    if of.since is not None and has_base(series, of):
+        # The day before the period only shows where it started from.
+        inside = ordered[ordered["date"] >= pd.Timestamp(of.since)]
+    else:
+        # As in changes(): the whole history counts from nothing.
+        first = first * 0.0
+    active = inside["value"].abs().gt(_NOTHING).groupby(inside["key"]).any()
+    changed = (grouped.last() - first).abs().gt(_NOTHING).any(axis=1)
+    keys = active[active].index.union(changed[changed].index)
+    return series[series["key"].isin(keys)]
+
+
+def outdated_values(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
+    """:func:`read_api.outdated_values` as a warning to put into an answer."""
+    # Both ends: a value that was wrong where the period starts skews what the
+    # period made, even when a newer one has been entered since.
+    ends = [of.until]
+    if of.since is not None and of.since > date.min:
+        ends.append(of.since - timedelta(days=1))
+    ids = {
+        key
+        for end in ends
+        for key in read_api.outdated_values(
+            conn, as_of=end.isoformat(), asset_class=of.asset_class
+        )
+    }
+    identifiers = asset_names(conn)["identifier"]
+    names = [str(text(identifiers[key])) for key in ids]
+    if not names:
+        return {}
+    return {
+        "outdated_values": sorted(names),
+        "warning": (
+            "these were bought or sold after their value was last entered, so "
+            "their value and profit, and any total with them, are wrong until a "
+            "newer value is entered"
+        ),
+    }
 
 
 def asset_names(conn: sqlite3.Connection) -> pd.DataFrame:

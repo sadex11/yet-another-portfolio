@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from datetime import date
 from datetime import datetime
 
 import pandas as pd
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from yap.ui import sync_status
@@ -114,3 +116,32 @@ def test_no_warning_when_fresh(fake_api: FakeReadApi) -> None:
 
     assert at.warning == []
     assert at.button == []
+
+
+def _outdated_app(api) -> None:
+    from datetime import date
+
+    from yap.ui import sync_status
+
+    as_of = date(2026, 9, 10)
+    positions = api.positions(as_of=as_of, display_ccy="CZK")
+    sync_status.outdated_warning(api, positions, as_of=as_of)
+
+
+@pytest.mark.parametrize("outdated", [False, True])
+def test_a_holding_traded_after_its_value_is_named(
+    fake_api: FakeReadApi, monkeypatch: pytest.MonkeyPatch, outdated: bool
+) -> None:
+    positions = fake_api.positions(as_of=date(2026, 9, 10), display_ccy="CZK")
+    first = positions.iloc[0]
+    ids = [int(first["asset_id"])] if outdated else []
+    monkeypatch.setattr(fake_api, "outdated_values", lambda **_: ids)
+
+    at = AppTest.from_function(
+        _outdated_app, kwargs={"api": fake_api}, default_timeout=60
+    ).run()
+
+    assert not at.exception
+    assert len(at.warning) == int(outdated)
+    if outdated:
+        assert str(first["identifier"])[:2] in at.warning[0].value

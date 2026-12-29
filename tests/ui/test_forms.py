@@ -175,6 +175,26 @@ def test_snapshot_form_records_a_value(fake_api: FakeReadApi) -> None:
     assert payload["extra"] == {"kind": "qualified"}
 
 
+def test_snapshot_form_accepts_nothing_left(fake_api: FakeReadApi) -> None:
+    at = run("funds", fake_api)
+    assert not at.exception
+
+    # Select the value form by its key, not by position.
+    at.session_state["fund_value_amount"] = 0.0
+    at.button[1].click().run()  # second form: "Add value"
+
+    assert not at.exception
+    name, payload = fake_api.calls[-1]
+    assert name == "add_value_snapshot"
+    assert payload["value"] == 0.0
+    assert payload["asset_class"] == "fund"
+    assert payload["identifier"] == "FUND_HOUSE-ALL-STAR"
+    assert "asset_id" not in payload
+    # Funds claims ("qualified", "pension", "fund_house"); a new asset defaults to
+    # "qualified" -- "pension"/"fund_house" are migration-only provenance.
+    assert payload["extra"] == {"kind": "qualified"}
+
+
 def test_snapshot_form_tags_a_new_contribution_with_the_default_kind(
     fake_api: FakeReadApi,
 ) -> None:

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from functools import partial
 import stat
 import threading
 import time
@@ -20,7 +22,7 @@ from starlette.testclient import TestClient
 from yap.core import mcp_token
 from yap.core.db.connection import connect
 from yap.core.db.schema import ensure_schema
-from yap.mcp_server import calllog
+from yap.mcp_server import calllog, tools
 from yap.mcp_server.http import Endpoint, host_refusal
 from yap.mcp_server.tools import MAX_WAITING, Reader
 
@@ -270,6 +272,108 @@ def test_an_empty_allowed_list_means_local_names_only(
     assert host_refusal("localhost:8501", None) is None
     assert host_refusal("evil.test", "http://evil.test") is not None
     assert host_refusal("evil.test@localhost", None) is not None
+
+
+def test_an_unexpected_error_does_not_quote_the_data(tmp_path: Path) -> None:
+    ensure_schema(conn := connect(tmp_path / "yap.db"))
+    conn.close()
+
+    def broken(_conn: object) -> None:
+        raise ValueError("could not convert 'account 12345' to float")
+
+    async def main() -> None:
+        with pytest.raises(ToolError) as caught:
+            await Reader()(broken)
+        assert "12345" not in str(caught.value)
+
+    anyio.run(main)
+
+
+async def post(
+    app: Any, token: str, leave: anyio.Event, *, newest_protocol: bool
+) -> None:
+    """One tool call over bare ASGI, by a client that goes when ``leave`` is set."""
+    params: dict[str, Any] = {"name": "get_data_status", "arguments": {}}
+    headers = {
+        **HEADERS,
+        "Host": "localhost",
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    if newest_protocol:
+        prefix = "io.modelcontextprotocol/"
+        params["_meta"] = {
+            f"{prefix}protocolVersion": "2026-07-28",
+            f"{prefix}clientInfo": {"name": "test", "version": "1"},
+            f"{prefix}clientCapabilities": {},
+        }
+        headers.update(
+            {
+                "Mcp-Protocol-Version": "2026-07-28",
+                "Mcp-Method": "tools/call",
+                "Mcp-Name": "get_data_status",
+            }
+        )
+    body = json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+    ).encode()
+    unread = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def receive() -> Any:
+        if unread:
+            return unread.pop()
+        await leave.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(_message: Any) -> None:
+        pass
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/mcp",
+        "root_path": "",
+        "query_string": b"",
+        "scheme": "http",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+        "client": ("127.0.0.1", 1),
+        "server": ("localhost", 80),
+    }
+    await app(scope, receive, send)
+
+
+@pytest.mark.parametrize("newest_protocol", [False, True])
+def test_a_client_that_leaves_gives_up_its_place(
+    monkeypatch: pytest.MonkeyPatch, newest_protocol: bool
+) -> None:
+    ran: list[int] = []
+    release = threading.Event()
+
+    def slow(_function: object) -> dict[str, Any]:
+        ran.append(1)
+        release.wait(5)
+        return {}
+
+    monkeypatch.setattr(tools, "_query", slow)
+    token = mcp_token.create()
+
+    async def main() -> None:
+        endpoint = Endpoint()
+        app = Starlette(routes=[endpoint.route])
+        stays, leaves = anyio.Event(), anyio.Event()
+        async with endpoint.lifespan(), anyio.create_task_group() as tasks:
+            for gone in (stays, leaves):
+                tasks.start_soon(
+                    partial(post, app, token, gone, newest_protocol=newest_protocol)
+                )
+                await anyio.sleep(0.3)
+            leaves.set()
+            await anyio.sleep(0.3)
+            release.set()
+
+    anyio.run(main)
+
+    assert len(ran) == 1
 
 
 def test_another_machine_needs_https_unless_plain_http_is_allowed(

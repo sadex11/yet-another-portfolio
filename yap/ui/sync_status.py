@@ -6,6 +6,7 @@ through core's trigger_background() and polls the returned process handle.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
@@ -87,6 +88,28 @@ def stale_warning(api: ReadApi, *, today: date) -> None:
     )
     if st.button("Refresh prices", key="refresh_prices"):
         st.session_state[RUNNING_KEY] = _trigger(["fx", "prices"])
+
+
+def outdated_warning(
+    api: ReadApi,
+    positions: pd.DataFrame,
+    *,
+    as_of: date,
+    asset_class: str | None = None,
+) -> None:
+    """Name the holdings on this page whose entered value predates a trade."""
+    ids = api.outdated_values(as_of=as_of, asset_class=asset_class)
+    if not ids or positions.empty:
+        return
+    shown = positions[positions["asset_id"].isin(ids)]["identifier"]
+    if shown.empty:
+        return
+    # Stored text, so none of it may act as Markdown.
+    names = ", ".join(re.sub(r"([^\w\s])", r"\\\1", str(name)) for name in shown)
+    st.warning(
+        f"Bought or sold after the value was last entered: {names}. Value and "
+        "profit, and the totals with them, are wrong until you enter a new value."
+    )
 
 
 def sync_button(api: ReadApi) -> None:

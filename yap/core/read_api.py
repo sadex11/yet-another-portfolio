@@ -129,6 +129,7 @@ __all__ = [
     "last_sync",
     "load_ledger",
     "newest_close",
+    "outdated_values",
     "positions",
     "preview_import",
     "previous_business_day",
@@ -199,6 +200,41 @@ def positions(
     return build_positions(
         load_ledger(conn, asset_class), as_of=as_of, display_ccy=display_ccy
     )
+
+
+#: What changes how much of a holding there is.
+_MOVES_HOLDING = (TxType.BUY, TxType.SELL, TxType.PRINCIPAL_REPAYMENT)
+
+
+def outdated_values(
+    conn: sqlite3.Connection, *, as_of: str, asset_class: AssetClass | None = None
+) -> list[int]:
+    """Ids of holdings bought or sold since their value was last entered.
+
+    A snapshot is the value of the whole holding, so it cannot follow a trade:
+    value and profit are wrong until a newer one is entered. An asset with no
+    snapshot at all is carried at cost, which does follow. A value entered the
+    day of a trade is taken to include it: it is how the warning is cleared.
+    """
+    frame = assets_repo.fetch(conn, asset_class)
+    snapshots = frame[frame["price_source"] == PriceSource.SNAPSHOT.value]["id"]
+    if snapshots.empty:
+        return []
+    ledger = load_ledger(conn, asset_class)
+    until = pd.Timestamp(as_of)
+
+    def newest(rows: pd.DataFrame) -> pd.Series:
+        days = pd.to_datetime(rows["date"])
+        return days[days <= until].groupby(rows["asset_id"]).max()
+
+    trades = ledger.transactions
+    traded = newest(trades[trades["type"].astype(str).isin(_MOVES_HOLDING)])
+    entered = newest(ledger.prices)
+    return [
+        int(key)
+        for key in snapshots
+        if key in traded.index and key in entered.index and traded[key] > entered[key]
+    ]
 
 
 def value_series(

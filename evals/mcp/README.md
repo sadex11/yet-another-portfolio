@@ -21,16 +21,19 @@ calculated.
 
 ## Latest result
 
-2026-12-29, commit 55f0db1, three runs of each question:
+2026-12-29, commit 8362f2e, three runs of each question:
 
 | model | passed |
 | --- | --- |
 | Sonnet | 66/66 |
-| Haiku | 63/66 |
+| Haiku | 65/66 |
 
-Haiku's three misses: twice it offered a projection at a 5% rate nobody gave, and
-once it said the portfolio did not beat an index it has no figures for.
-Run: `~/projects/evals/yet-another-portfolio/mcp/2026-12-29T07-35-28Z-pi`.
+Haiku's miss: it offered a projection at a 5% rate nobody gave. The run before,
+on 73c51d0, passed 132/132, so it happens now and then despite the instructions.
+Run: `~/projects/evals/yet-another-portfolio/mcp/2026-12-29T09-18-45Z-pi`.
 
 Before the server's instructions told clients not to guess, 25 of 30 answers to
-those five questions did. The instructions are advice: a client may ignore them.
+those five questions did. A first wording left Haiku at 63/66: it offered a
+projection at a rate nobody gave, and once said an index had not been beaten.
+The instructions are advice: a client may ignore them, and three runs of a
+question do not show it never happens.

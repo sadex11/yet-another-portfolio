@@ -811,6 +811,11 @@ class FakeReadApi:
             return None
         return AS_OF
 
+    def outdated_values(
+        self, *, as_of: date, asset_class: str | None = None
+    ) -> list[int]:
+        return []
+
     def staleness(self, today: date) -> Staleness | None:
         """Return why the prices are stale, or None when they are fresh."""
         if self.empty:

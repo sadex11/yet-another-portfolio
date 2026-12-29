@@ -231,6 +231,15 @@ class CoreApi:
             return None
         return date.fromisoformat(result)
 
+    def outdated_values(
+        self, *, as_of: date, asset_class: str | None = None
+    ) -> list[int]:
+        return self._call(
+            read_api.outdated_values,
+            as_of=as_of.isoformat(),
+            asset_class=_klass(asset_class),
+        )
+
     def staleness(self, today: date) -> Any:
         """Return why the prices are stale, or None when they are fresh."""
         result = self._call(read_api.staleness, today)

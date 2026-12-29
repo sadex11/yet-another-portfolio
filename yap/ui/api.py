@@ -230,6 +230,12 @@ class ReadApi(Protocol):
         lands. Pass ``as_of = min(today, newest_close)`` to measure the
         last real move instead."""
 
+    def outdated_values(
+        self, *, as_of: date, asset_class: str | None = None
+    ) -> list[int]:
+        """Asset ids of manually valued holdings bought or sold since their
+        value was last entered, so that value and profit are wrong."""
+
     def staleness(self, today: date) -> Staleness | None:
         """Return why the prices are stale, or None when they are fresh.
 

@@ -157,6 +157,7 @@ def render_dashboard(api: ReadApi, *, today: date | None = None) -> None:
     except MissingFx as e:
         sync_status.missing_fx(e)
         return
+    sync_status.outdated_warning(api, positions, as_of=as_of)
     value = float(positions["value"].sum()) if not positions.empty else 0.0
     invested = float(positions["net_invested"].sum()) if not positions.empty else 0.0
     income = float(positions["income"].sum()) if not positions.empty else 0.0

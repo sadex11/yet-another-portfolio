@@ -13,7 +13,9 @@ from yap.core.analytics.common import (
     changes,
     daily_by_asset,
     has_base,
+    held,
     money,
+    outdated_values,
     ratio,
     total,
     text,
@@ -42,7 +44,7 @@ def performance(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     series = daily_by_asset(conn, of)
     empty = {**of.header, "days": 0, "dietz_return": None, "monthly_returns": []}
     if series.empty:
-        return empty
+        return {**empty, **outdated_values(conn, of)}
     whole = total(series)
     first, last = whole["date"].iloc[0], whole["date"].iloc[-1]
     days = int((last - first).days)
@@ -60,7 +62,8 @@ def performance(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
 
     # TWR chains daily returns, which a value typed in now and then cannot give.
     priced = series[~series["is_snapshot"]]
-    excluded = series.loc[series["is_snapshot"], "key"].unique()
+    in_period = held(series, of)
+    excluded = in_period.loc[in_period["is_snapshot"], "key"].unique()
     twr = twr_annual = max_drawdown = None
     if not priced.empty:
         line = total(priced)
@@ -94,6 +97,7 @@ def performance(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     names = asset_names(conn)["identifier"]
     return {
         **of.header,
+        **outdated_values(conn, of),
         "days": days,
         "dietz_return": ratio(period_dietz),
         "twr_return": ratio(twr),
@@ -118,9 +122,19 @@ def contribution(
     conn: sqlite3.Connection, of: Scope, *, limit: int = 20
 ) -> dict[str, Any]:
     """Profit made over the period, per asset. The parts add up to the total."""
-    series = daily_by_asset(conn, of)
+    daily = daily_by_asset(conn, of)
+    if daily.empty:
+        return {**of.header, "total_profit": None, "matched": 0, "assets": []}
+    series = held(daily, of)
     if series.empty:
-        return {**of.header, "total_profit": None, "assets": []}
+        # There is history, but nothing was held in this period.
+        return {
+            **of.header,
+            **outdated_values(conn, of),
+            "total_profit": 0.0,
+            "matched": 0,
+            "assets": [],
+        }
     per_asset = changes(series, of)
     profit = per_asset["pnl_change"]
     whole = float(profit.sum())
@@ -129,6 +143,7 @@ def contribution(
     rest = ordered.iloc[len(shown) :]
     return {
         **of.header,
+        **outdated_values(conn, of),
         "total_profit": money(whole),
         "matched": len(ordered),
         "assets": [
