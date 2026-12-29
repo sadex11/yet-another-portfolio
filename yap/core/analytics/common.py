@@ -201,9 +201,18 @@ def held(series: pd.DataFrame, of: Scope) -> pd.DataFrame:
 
 def outdated_values(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     """:func:`read_api.outdated_values` as a warning to put into an answer."""
-    ids = read_api.outdated_values(
-        conn, as_of=of.until.isoformat(), asset_class=of.asset_class
-    )
+    # Both ends: a value that was wrong where the period starts skews what the
+    # period made, even when a newer one has been entered since.
+    ends = [of.until]
+    if of.since is not None and of.since > date.min:
+        ends.append(of.since - timedelta(days=1))
+    ids = {
+        key
+        for end in ends
+        for key in read_api.outdated_values(
+            conn, as_of=end.isoformat(), asset_class=of.asset_class
+        )
+    }
     identifiers = asset_names(conn)["identifier"]
     names = [str(text(identifiers[key])) for key in ids]
     if not names:

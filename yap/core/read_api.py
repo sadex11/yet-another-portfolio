@@ -213,7 +213,8 @@ def outdated_values(
 
     A snapshot is the value of the whole holding, so it cannot follow a trade:
     value and profit are wrong until a newer one is entered. An asset with no
-    snapshot at all is carried at cost, which does follow.
+    snapshot at all is carried at cost, which does follow. A value entered the
+    day of a trade is taken to include it: it is how the warning is cleared.
     """
     frame = assets_repo.fetch(conn, asset_class)
     snapshots = frame[frame["price_source"] == PriceSource.SNAPSHOT.value]["id"]

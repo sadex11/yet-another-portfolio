@@ -62,6 +62,18 @@ def headline_values(
     return value, invested, pnl, income
 
 
+def _booked_until(
+    api: ReadApi, cfg: AssetClassConfig, *, as_of: date, today: date
+) -> date:
+    """``as_of``, or the day of a transaction recorded after it, up to today."""
+    frame = api.transactions(asset_class=cfg.asset_class)
+    if frame.empty:
+        return as_of
+    days = pd.to_datetime(frame["date"])
+    days = days[days <= pd.Timestamp(today)]
+    return as_of if days.empty else max(as_of, days.max().date())
+
+
 def render_asset_page(
     cfg: AssetClassConfig, api: ReadApi, *, today: date | None = None
 ) -> None:
@@ -71,6 +83,9 @@ def render_asset_page(
     # every "1 day" figure reads as zero change until the evening sync lands.
     newest = api.newest_close()
     as_of = min(today_val, newest) if newest else today_val
+    # Holdings and charts run on to what was booked since; only the figures
+    # that measure a price change stay on the newest close.
+    booked = _booked_until(api, cfg, as_of=as_of, today=today_val)
     ccy = state.display_ccy()
 
     st.title(cfg.label)
@@ -79,13 +94,11 @@ def render_asset_page(
     interval = intervals.interval_control()
 
     try:
-        # Holdings and totals run to today, as on the Portfolio page: what was
-        # booked after the newest price counts. Prices are the same either way.
         positions = state.positions(
-            api, as_of=today_val, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
+            api, as_of=booked, ccy=ccy, asset_class=cfg.asset_class, kind=cfg.kind
         )
         series = state.value_series(
-            api, ccy=ccy, to=as_of, asset_class=cfg.asset_class, kind=cfg.kind
+            api, ccy=ccy, to=booked, asset_class=cfg.asset_class, kind=cfg.kind
         )
         class_returns = state.returns(
             api,
@@ -103,16 +116,17 @@ def render_asset_page(
                 cfg=cfg,
                 api=api,
                 ccy=ccy,
-                today=as_of,
+                today=booked,
                 interval=interval,
                 positions=pd.DataFrame(),
             )
             render_add_tab(ctx)
         return
 
+    priced = series if series.empty else series[series["date"] <= pd.Timestamp(as_of)]
     delta = (
-        api.interval_delta(_folded_total(series), interval=interval, as_of=as_of)
-        if not series.empty
+        api.interval_delta(_folded_total(priced), interval=interval, as_of=as_of)
+        if not priced.empty
         else None
     )
     is_split = not series.empty and bool(
@@ -122,7 +136,7 @@ def render_asset_page(
         not series.empty and not is_split and bool(series["is_snapshot"].any())
     )
     sync_status.outdated_warning(
-        api, positions, as_of=today_val, asset_class=cfg.asset_class
+        api, positions, as_of=booked, asset_class=cfg.asset_class
     )
     value, invested, pnl, income = headline_values(positions, cfg)
     cards.metric_row(
@@ -152,7 +166,7 @@ def render_asset_page(
         )
 
     ctx = PageContext(
-        cfg=cfg, api=api, ccy=ccy, today=as_of, interval=interval, positions=positions
+        cfg=cfg, api=api, ccy=ccy, today=booked, interval=interval, positions=positions
     )
 
     if positions.empty:

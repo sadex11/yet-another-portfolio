@@ -41,7 +41,12 @@ def overview(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     """Totals at ``of.until`` and what changed over the period, by class."""
     series = daily_by_asset(conn, of)
     if series.empty:
-        return {**of.header, "total": None, "by_asset_class": []}
+        return {
+            **of.header,
+            **outdated_values(conn, of),
+            "total": None,
+            "by_asset_class": [],
+        }
     per_asset = changes(series, of)
     classes = asset_names(conn)["asset_class"].reindex(per_asset.index)
     grouped = per_asset.groupby(classes).sum()
@@ -122,7 +127,12 @@ def allocation(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     frame = _held(conn, of)
     total = 0.0 if frame.empty else float(frame["value"].sum())
     if total <= 0:
-        return {**of.header, "total_value": money(total), "by_asset_class": []}
+        return {
+            **of.header,
+            **outdated_values(conn, of),
+            "total_value": money(total),
+            "by_asset_class": [],
+        }
     frame = frame.assign(share=frame["value"] / total).sort_values(
         "share", ascending=False
     )

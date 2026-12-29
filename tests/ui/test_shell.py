@@ -297,26 +297,41 @@ def test_monthly_return_bar_uses_the_folded_combined_series() -> None:
     )
 
 
-def test_totals_run_to_today_and_the_price_change_to_the_newest_close(
+def test_holdings_and_charts_run_to_what_was_booked_after_the_newest_close(
     fake_api: FakeReadApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Income booked after the last price fetch still shows on the page."""
+    """A buy recorded after the last price fetch shows in cards and chart alike."""
     asked: dict[str, object] = {}
 
-    def record(name: str) -> None:
+    def record(name: str, argument: str) -> None:
         real = getattr(fake_api, name)
 
         def spy(*args: object, **kwargs: object) -> object:
-            asked[name] = kwargs["as_of"]
+            asked[name] = kwargs[argument]
             return real(*args, **kwargs)
 
         monkeypatch.setattr(fake_api, name, spy)
 
-    record("positions")
-    record("interval_delta")
+    record("positions", "as_of")
+    record("value_series", "to")
+    record("interval_delta", "as_of")
     monkeypatch.setattr(fake_api, "newest_close", lambda: date(2026, 9, 7))
+    booked = pd.DataFrame({"date": ["2026-09-09", "2026-12-01"]})
+    real = fake_api.transactions
+
+    def transactions(**kwargs: object) -> pd.DataFrame:
+        frame = real(**kwargs)
+        frame.loc[frame.index[: len(booked)], "date"] = list(booked["date"])
+        return frame
+
+    monkeypatch.setattr(fake_api, "transactions", transactions)
 
     at = run("etf", fake_api)
 
     assert not at.exception
-    assert asked == {"positions": date(2026, 9, 10), "interval_delta": date(2026, 9, 7)}
+    # The one dated after today does not count.
+    assert asked == {
+        "positions": date(2026, 9, 9),
+        "value_series": date(2026, 9, 9),
+        "interval_delta": date(2026, 9, 7),
+    }

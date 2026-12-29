@@ -185,7 +185,7 @@ def test_income_by_asset(book: sqlite3.Connection) -> None:
         {
             "period_start": "2026-04-01",
             "key": "BANK",
-            "name": result["rows"][0]["name"],
+            "name": read_api.assets(book).set_index("identifier")["name"]["BANK"],
             "asset_class": "stock",
             "income": 20.0,
         }
@@ -506,3 +506,44 @@ def test_outdated_values_are_listed_by_asset_id(
 
     assert read_api.outdated_values(conn, as_of="2026-07-01") == [fund]
     assert read_api.outdated_values(conn, as_of="2026-02-15") == []
+
+
+def _fund(seed: Seeder) -> int:
+    return seed.asset(
+        asset_class=AssetClass.FUND,
+        identifier="FUND",
+        currency="EUR",
+        price_source=PriceSource.SNAPSHOT,
+    )
+
+
+def test_a_value_wrong_where_the_period_starts_is_flagged(
+    book: sqlite3.Connection, seed: Seeder
+) -> None:
+    fund = _fund(seed)
+    for day, value in (("2026-02-01", 1000.0), ("2026-05-01", 1500.0)):
+        seed.price(asset_id=fund, date=day, close=value, currency="EUR")
+    for day, amount in (("2026-02-01", 1000.0), ("2026-03-01", 500.0)):
+        seed.tx(asset_id=fund, date=day, type=TxType.BUY, amount=amount, currency="EUR")
+
+    result = performance.contribution(book, scope(book, from_date="2026-04-01"))
+
+    assert result["outdated_values"] == ["FUND"]
+
+
+def test_a_holding_bought_again_while_recorded_as_nothing_is_flagged(
+    conn: sqlite3.Connection, seed: Seeder
+) -> None:
+    fund = _fund(seed)
+    seed.price(asset_id=fund, date="2026-02-01", close=0.0, currency="EUR")
+    seed.tx(
+        asset_id=fund,
+        date="2026-03-01",
+        type=TxType.BUY,
+        amount=100.0,
+        currency="EUR",
+    )
+    of = scope(conn, to_date="2026-06-01")
+
+    assert portfolio.allocation(conn, of)["outdated_values"] == ["FUND"]
+    assert portfolio.positions(conn, of)["outdated_values"] == ["FUND"]

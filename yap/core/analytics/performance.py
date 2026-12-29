@@ -44,7 +44,7 @@ def performance(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
     series = daily_by_asset(conn, of)
     empty = {**of.header, "days": 0, "dietz_return": None, "monthly_returns": []}
     if series.empty:
-        return empty
+        return {**empty, **outdated_values(conn, of)}
     whole = total(series)
     first, last = whole["date"].iloc[0], whole["date"].iloc[-1]
     days = int((last - first).days)
@@ -128,7 +128,13 @@ def contribution(
     series = held(daily, of)
     if series.empty:
         # There is history, but nothing was held in this period.
-        return {**of.header, "total_profit": 0.0, "matched": 0, "assets": []}
+        return {
+            **of.header,
+            **outdated_values(conn, of),
+            "total_profit": 0.0,
+            "matched": 0,
+            "assets": [],
+        }
     per_asset = changes(series, of)
     profit = per_asset["pnl_change"]
     whole = float(profit.sum())

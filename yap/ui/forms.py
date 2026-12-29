@@ -242,8 +242,9 @@ def snapshot_form(ctx: PageContext) -> None:
     with st.form("fund_value_form"):
         asset = st.selectbox("Fund", list(choices), key="fund_value_name")
         when = st.date_input("Date", value=ctx.today, key="fund_value_date")
+        # Starts empty: zero is a real value, for a holding sold in full.
         value = st.number_input(
-            "Value", min_value=0.0, step=100.0, key="fund_value_amount"
+            "Value", value=None, min_value=0.0, step=100.0, key="fund_value_amount"
         )
         currency = st.selectbox(
             "Currency", list(entry_currencies()), key="fund_value_ccy"
@@ -252,8 +253,8 @@ def snapshot_form(ctx: PageContext) -> None:
 
     if not submitted:
         return
-    if value <= 0:
-        st.error("Value must be greater than zero.")
+    if value is None:
+        st.error("Enter the value; 0 if the holding was sold in full.")
         return
 
     ctx.api.add_value_snapshot(
