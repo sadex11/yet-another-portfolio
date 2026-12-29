@@ -16,9 +16,9 @@ test:
 	$(VENV) pytest
 
 lint:
-	$(VENV) ruff check yap connectors tests
+	$(VENV) ruff check yap connectors tests evals
 
 format:
-	$(VENV) black yap connectors tests
+	$(VENV) black yap connectors tests evals
 
 .PHONY: setup run sync status test lint format

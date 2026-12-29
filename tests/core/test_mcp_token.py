@@ -101,3 +101,10 @@ def test_the_command_prints_the_token_once(capsys: pytest.CaptureFixture[str]) -
     assert token not in capsys.readouterr().out
     assert cli.main(["mcp", "token", "--remove"]) == cli.EXIT_OK
     assert mcp_token.stored() is None
+
+
+def test_a_token_of_an_older_version_says_so() -> None:
+    mcp_token.token_path().write_text("0" * 64 + "\n")
+
+    with pytest.raises(mcp_token.TokenError, match="older version"):
+        mcp_token.stored()

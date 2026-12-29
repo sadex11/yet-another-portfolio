@@ -426,9 +426,48 @@ def test_a_flood_of_refusals_does_not_fill_the_log(
 ) -> None:
     refused = calllog.Refusals()
     handlers = calllog.start(tmp_path / "logs")
-    for _ in range(calllog.REFUSALS_PER_MINUTE * 3):
+    for _ in range(calllog.REFUSALS_PER_HOUR * 3):
         refused("192.0.2.7", 401, "missing or wrong token")
+    refused.flush()
     calllog.stop(handlers)
 
     lines = (tmp_path / "logs" / "mcp.log").read_text().splitlines()
-    assert len(lines) == calllog.REFUSALS_PER_MINUTE
+    assert len(lines) == calllog.REFUSALS_PER_HOUR + 1
+    assert f"{calllog.REFUSALS_PER_HOUR * 2} more requests" in lines[-1]
+
+
+@pytest.mark.parametrize("header", ["X-Forwarded-For", "X-Real-IP", "Forwarded", "Via"])
+def test_a_forwarded_request_from_this_machine_needs_https(header: str) -> None:
+    token = mcp_token.create()
+    forwarded = {header: "192.0.2.7"}
+
+    plain = call("tools/list", {}, token=token, headers=forwarded)
+    secure = call("tools/list", {}, token=token, headers=forwarded, scheme="https")
+
+    assert plain.status_code == 403 and secure.status_code == 200
+
+
+def test_a_wrong_http_setting_closes_only_this_endpoint(tmp_path: Path) -> None:
+    write_config(tmp_path, '[mcp]\nallow_plain_http = "yes"\n')
+
+    response = call("tools/list", {}, token=mcp_token.create())
+
+    assert response.status_code == 503
+
+
+def test_a_call_cannot_write_much_into_the_log(tmp_path: Path) -> None:
+    handlers = calllog.start(tmp_path / "logs")
+    nested: list[Any] = [[["x" * 120] * 10] * 10] * 10
+    calllog.call(
+        "127.0.0.1",
+        "get_overview",
+        {f"k{n}": nested for n in range(10)} | {"big": 10**4000},
+        "ok",
+        0.1,
+    )
+    calllog.call("1.2.3.4 outcome=ok\n" + "x" * 500, "t", {}, "ok", 0.1)
+    calllog.stop(handlers)
+
+    first, second = (tmp_path / "logs" / "mcp.log").read_text().splitlines()
+    assert len(first) < 700
+    assert "client='1.2.3.4 outcome=ok xxx" in second and len(second) < 250
