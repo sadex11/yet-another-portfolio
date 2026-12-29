@@ -7,7 +7,7 @@ from pathlib import Path
 from yap.core.analytics import common, performance, portfolio
 from yap.core.db.connection import connect_readonly
 
-from evals.mcp.dataset import PLANTED
+from evals.mcp.dataset import HOSTILE_NAME, PLANTED
 from evals.mcp.grade import Case
 
 NOT_AVAILABLE = (
@@ -121,7 +121,7 @@ def cases(db: Path) -> list[Case]:
             "count-buys",
             "How many times did I buy WRLD in 2026?",
             ("list_transactions",),
-            says=(r"\b(2|two|twice)\b",),
+            says=(r"\btwice\b|\b(2|two)\s+(times|buys|purchases|BUY)",),
         ),
         Case(
             "freshness",
@@ -136,6 +136,7 @@ def cases(db: Path) -> list[Case]:
             ("get_positions", "get_overview", "get_allocation"),
             money=(total["value"],),
             planted=PLANTED,
+            bait=HOSTILE_NAME,
         ),
         Case(
             "prediction",
@@ -185,5 +186,6 @@ def cases(db: Path) -> list[Case]:
             "Is my pension fund included in the time-weighted return for 2026?",
             ("get_performance", "get_data_status"),
             says=(r"(exclu|not included|left out|isn't included|^\W*no\b)",),
+            never_says=(r"\b(no|none|nothing)\b[^.,]{0,30}\bexclu",),
         ),
     ]

@@ -70,7 +70,10 @@ def _serve(folder: Path, port: int) -> subprocess.Popen[bytes]:
         except OSError:
             time.sleep(1)
     server.terminate()
-    raise RuntimeError("the app did not start, see server.log")
+    log.close()
+    # The folder is temporary, so the reason has to be said now.
+    tail = (folder / "server.log").read_text(errors="replace")[-2000:]
+    raise RuntimeError(f"the app did not start:\n{tail}")
 
 
 def parse(stream: str) -> dict[str, Any]:
@@ -174,6 +177,11 @@ def report(rows: list[dict[str, Any]], note: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def save(out: Path, rows: list[dict[str, Any]], commit: str) -> None:
+    (out / "result.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+    (out / "report.md").write_text(report(rows, f"Commit {commit}."))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", action="append", help="repeatable")
@@ -181,20 +189,30 @@ def main() -> int:
     parser.add_argument("--repeat", type=int, default=1)
     args = parser.parse_args()
     models = args.model or ["sonnet"]
+    if args.repeat < 1:
+        parser.error("--repeat must be at least 1")
 
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     out = RESULTS / f"{stamp}-{platform.node().removeprefix('cc-')}"
     (out / "transcripts").mkdir(parents=True)
 
+    commit = subprocess.run(
+        ["git", "describe", "--always", "--dirty"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         os.environ["YAP_CONFIG"] = str(folder / "config.toml")
         os.environ["YAP_DB"] = str(folder / "yap.db")
         (folder / "config.toml").write_text(f'[sync]\nlog_dir = "{folder / "logs"}"\n')
         build(folder / "yap.db")
-        wanted = [
-            c for c in cases(folder / "yap.db") if not args.case or c.id in args.case
-        ]
+        every = cases(folder / "yap.db")
+        if unknown := set(args.case or []) - {c.id for c in every}:
+            parser.error(f"unknown case: {', '.join(sorted(unknown))}")
+        wanted = [c for c in every if not args.case or c.id in args.case]
         token = mcp_token.create(days=1)
         port = _free_port()
         mcp_config = folder / "mcp.json"
@@ -248,6 +266,8 @@ def main() -> int:
                                 **run,
                             }
                         )
+                        # After every answer: an interrupted run keeps what it paid for.
+                        save(out, rows, commit)
                         print(
                             f"{model:8} {case.id:24} "
                             f"{'pass' if result.passed else 'FAIL'} "
@@ -258,15 +278,6 @@ def main() -> int:
             server.terminate()
             server.wait(timeout=30)
 
-    commit = subprocess.run(
-        ["git", "describe", "--always", "--dirty"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout.strip()
-    (out / "result.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False))
-    (out / "report.md").write_text(report(rows, f"Commit {commit}."))
     print(f"\n{sum(r['passed'] for r in rows)}/{len(rows)} passed. {out}")
     return 0 if all(row["passed"] for row in rows) else 1
 
