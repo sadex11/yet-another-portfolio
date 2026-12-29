@@ -98,6 +98,14 @@ a VPN already encrypts the way there, allow plain HTTP:
 allow_plain_http = true
 ```
 
+A request from this machine that says it was forwarded (`X-Forwarded-For`,
+`Forwarded`, `X-Real-IP`, `Via`) needs HTTPS too: have a TLS proxy connect to
+`127.0.0.1` and send `X-Forwarded-Proto: https`. A forwarder that adds no such
+header (`ssh -L`, `socat`, nginx's plain `proxy_pass`) looks like a local
+client and cannot be detected, so do not put one in front of the app without
+TLS. A token from before tokens expired no longer works: run `cli mcp token`
+again.
+
 `claude mcp add` keeps the token in your shell history and in Claude Code's
 settings. To avoid that, put it in an environment variable and add this to a
 project's `.mcp.json`:
@@ -109,8 +117,8 @@ project's `.mcp.json`:
 
 Every call is written to `mcp.log` in the log folder (`~/.config/yap/logs`
 unless `[sync] log_dir` says otherwise): time, caller's address, tool,
-arguments, outcome and duration, and refused requests with the reason. Tokens
-and results are never written.
+arguments, outcome and duration, and refused requests with the reason (60 an
+hour at most, the rest counted). Tokens and results are never written.
 
 ## Getting your data in
 
