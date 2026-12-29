@@ -226,8 +226,9 @@ def outdated_values(conn: sqlite3.Connection, of: Scope) -> dict[str, Any]:
             found["outdated_at_period_start"] = names
             found["period_warning"] = (
                 "the value of these was out of date where the period starts, so "
-                "the change and profit of the period are wrong; this says nothing "
-                "against their value at the end of it"
+                "the change, profit and returns of the period are wrong, and so "
+                "are the monthly returns that depend on that value; this says "
+                "nothing against their value at the end of it"
             )
     return found
 
