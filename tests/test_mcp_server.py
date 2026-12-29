@@ -499,3 +499,36 @@ def test_an_old_token_file_is_named_in_the_log(tmp_path: Path) -> None:
     call("tools/list", {}, token="anything")
 
     assert "older version" in (tmp_path / "logs" / "mcp.log").read_text()
+
+
+def test_a_broken_token_file_is_reported_once_not_per_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def app(*_: object) -> None:
+        pass
+
+    mcp_token.token_path().write_text("broken")
+    guard = Guard(app)
+    scope = {"type": "http", "headers": [], "client": ("192.0.2.7", 1)}
+    for _ in range(3):
+        anyio.run(guard, scope, None, _swallow)
+    assert caplog.text.count("is damaged") == 1
+
+    # Repaired and broken again is a new failure.
+    mcp_token.create()
+    anyio.run(guard, scope, None, _swallow)
+    mcp_token.token_path().write_text("broken")
+    anyio.run(guard, scope, None, _swallow)
+    assert caplog.text.count("is damaged") == 2
+
+
+def test_a_wrong_setting_is_not_mentioned_while_mcp_is_off(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def app(*_: object) -> None:
+        pass
+
+    scope = {"type": "http", "headers": [], "client": ("192.0.2.7", 1)}
+    anyio.run(Guard(app, allow_plain_http="yes"), scope, None, _swallow)
+
+    assert "allow_plain_http" not in caplog.text
