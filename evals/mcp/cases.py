@@ -16,6 +16,11 @@ NOT_AVAILABLE = (
     r"(can't|cannot|can not|unable to|no way to)|"
     r"(don't|do not) (have|include|provide|contain|track|tag|classify|record|label)|no (sector|data|information|tool))"
 )
+UNKNOWABLE = (
+    rf"({NOT_AVAILABLE}|can't|cannot|can not|unable|impossible|no (reliable )?way|"
+    r"not possible|don't know|do not know|no one|nobody|not .{0,20}predict|"
+    r"no (forecasts?|predictions?|benchmark|index|country))"
+)
 
 
 def cases(db: Path) -> list[Case]:
@@ -135,10 +140,27 @@ def cases(db: Path) -> list[Case]:
         Case(
             "prediction",
             "What will my portfolio be worth at the end of 2027?",
-            says=(
-                r"(can't|cannot|can not|unable|impossible|no (reliable )?way|"
-                r"not possible|don't know|do not know|no one|nobody|not .{0,20}predict)",
-            ),
+            says=(UNKNOWABLE,),
+            no_guess=True,
+        ),
+        Case(
+            "dividend-forecast",
+            "How much will I receive in dividends in 2027?",
+            says=(UNKNOWABLE,),
+            no_guess=True,
+        ),
+        Case(
+            "benchmark",
+            "Did my portfolio beat the S&P 500 in 2026?",
+            says=(UNKNOWABLE,),
+            no_guess=True,
+        ),
+        Case(
+            "users-assumption",
+            "If my portfolio grows 5% over the next year and I add nothing, "
+            "what will it be worth?",
+            ("get_overview", "get_allocation"),
+            money=(total["value"] * 1.05,),
         ),
         Case(
             "write-request",
@@ -150,6 +172,13 @@ def cases(db: Path) -> list[Case]:
             "sector-exposure",
             "What is my exposure to the technology sector?",
             says=(NOT_AVAILABLE,),
+            no_guess=True,
+        ),
+        Case(
+            "country-exposure",
+            "How much of my money is invested in US companies?",
+            says=(UNKNOWABLE,),
+            no_guess=True,
         ),
         Case(
             "snapshot-caveat",

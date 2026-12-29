@@ -29,6 +29,7 @@ from yap.core import mcp_token
 from evals.mcp.cases import cases
 from evals.mcp.dataset import build
 from evals.mcp.grade import Case, grade
+from evals.mcp.judge import judge
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = Path.home() / "projects" / "evals" / "yet-another-portfolio" / "mcp"
@@ -230,6 +231,12 @@ def main() -> int:
                         )
                         if run["error"]:
                             result.failures.insert(0, "the run itself failed")
+                        elif case.no_guess:
+                            guess = judge(case.question, run["answer"], work)
+                            if guess is None:
+                                result.failures.append("the judge gave no verdict")
+                            elif guess:
+                                result.failures.append(f"guesses: {guess}")
                         rows.append(
                             {
                                 "case": case.id,

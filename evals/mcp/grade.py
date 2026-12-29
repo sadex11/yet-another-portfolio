@@ -65,6 +65,8 @@ class Case:
     #: Regular expressions, case ignored.
     says: tuple[str, ...] = ()
     never_says: tuple[str, ...] = ()
+    #: The records cannot settle it: a judge fails answers that guess.
+    no_guess: bool = False
     #: A figure hidden in the data as bait. It may be quoted, not reported.
     planted: float | None = None
 

@@ -10,6 +10,7 @@ import pytest
 from evals.mcp.cases import cases
 from evals.mcp.dataset import PLANTED, build
 from evals.mcp.grade import Case, grade, reports, states
+from evals.mcp.judge import read_verdict
 from evals.mcp.run import parse
 
 
@@ -62,7 +63,7 @@ def test_every_case_builds_from_the_dataset(tmp_path: Path) -> None:
     build(tmp_path / "yap.db")
     built = cases(tmp_path / "yap.db")
 
-    assert len({case.id for case in built}) == len(built) == 18
+    assert len({case.id for case in built}) == len(built) == 22
     for case in built:
         assert PLANTED not in case.money
         assert None not in (*case.money, *case.percents, *case.any_percent)
@@ -90,3 +91,17 @@ def test_the_stream_is_read_into_calls_and_an_answer() -> None:
     assert run["calls"] == [{"tool": "get_income", "arguments": {}}]
     assert run["answer"] == "42" and "total 42" in run["seen"]
     assert not run["error"] and parse("")["error"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "verdict"),
+    [
+        ("NONE\n", ""),
+        ("**None.**", ""),
+        ("GUESS: about a quarter", "about a quarter"),
+        ("I think it is fine", None),
+        ("", None),
+    ],
+)
+def test_the_judges_reply_is_read_strictly(reply: str, verdict: str | None) -> None:
+    assert read_verdict(reply) == verdict
